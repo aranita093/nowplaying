@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Now Playing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--s:1;--accent:#ffffff}
+*{box-sizing:border-box;margin:0}
+html,body{background:transparent;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding:20px;overflow:hidden}
+
+/* ---------- Widget ---------- */
+#stage{zoom:var(--s);display:inline-block}
+.card{
+  position:relative;width:380px;padding:14px;border-radius:28px;overflow:hidden;
+  display:flex;align-items:center;gap:14px;
+  color:var(--fg);background:var(--base);
+  box-shadow:0 12px 40px rgba(0,0,0,.30),inset 0 0 0 .5px var(--stroke);
+  opacity:0;transform:translateY(10px) scale(.96);
+  transition:opacity .5s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.2,.8,.2,1);
+}
+.card.show{opacity:1;transform:none}
+.card[data-theme=dark]{--fg:#fff;--base:rgba(28,28,30,.88);--veil:rgba(28,28,30,.50);--stroke:rgba(255,255,255,.16);--sub:rgba(255,255,255,.62);--track:rgba(255,255,255,.22)}
+.card[data-theme=light]{--fg:#1d1d1f;--base:rgba(250,250,252,.88);--veil:rgba(255,255,255,.52);--stroke:rgba(0,0,0,.08);--sub:rgba(0,0,0,.55);--track:rgba(0,0,0,.13)}
+.bgart{position:absolute;inset:-50px;background-size:cover;background-position:center;filter:blur(38px) saturate(1.8);z-index:0}
+.card::before{content:"";position:absolute;inset:0;background:var(--veil);z-index:1}
+.cw,.info,.sp{position:relative;z-index:2}
+
+.cw{flex:none}
+.cover{
+  width:88px;height:88px;border-radius:18px;background-size:cover;background-position:center;background-color:var(--track);
+  box-shadow:0 8px 22px rgba(0,0,0,.35);
+}
+.card[data-cover=round] .cover{border-radius:50%;position:relative;animation:spin 20s linear infinite;animation-play-state:paused}
+.card[data-cover=round].playing .cover{animation-play-state:running}
+.card[data-cover=round] .cover::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px;border-radius:50%;background:#1c1c1e;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.info{flex:1;min-width:0}
+.mq{overflow:hidden;white-space:nowrap}
+.mq>span{display:inline-block}
+.mq.run>span{animation:mq var(--dur,8s) ease-in-out infinite alternate}
+@keyframes mq{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(var(--d))}}
+.t{font-size:19px;font-weight:600;letter-spacing:-.015em;line-height:1.25}
+.a{font-size:14px;font-weight:500;color:var(--sub);line-height:1.35;margin-top:1px}
+.card:not(.nologo) .t{padding-right:24px}
+.prog{margin-top:12px}
+.bar{height:4px;border-radius:4px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent);transition:width .3s linear}
+.times{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;font-weight:500;color:var(--sub);font-variant-numeric:tabular-nums}
+.sp{position:absolute;top:15px;right:17px;width:17px;height:17px;color:var(--fg);opacity:.5}
+
+.pop{animation:pop .55s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{opacity:0;transform:translateY(7px) scale(.98)}to{opacity:1;transform:none}}
+
+/* compacto */
+.card[data-layout=compact]{width:310px;padding:8px 20px 8px 8px;border-radius:999px;gap:11px}
+.card[data-layout=compact] .cover{width:50px;height:50px;border-radius:25px;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.card[data-layout=compact][data-cover=square] .cover{border-radius:13px}
+.card[data-layout=compact] .t{font-size:14px;padding-right:0}
+.card[data-layout=compact] .a{font-size:12px}
+.card[data-layout=compact] .prog{margin-top:6px}
+.card[data-layout=compact] .bar{height:3px}
+.card[data-layout=compact] .times,.card[data-layout=compact] .sp{display:none}
+.card[data-layout=compact] .cover::after{width:10px;height:10px;margin:-5px}
+
+.noprog .prog{display:none}
+.notime .times{display:none}
+.noart .bgart{display:none}
+.nologo .sp{display:none}
+
+/* ---------- Panel de ajustes ---------- */
+#setup{display:none}
+body.setup{background:#f5f5f7;color:#1d1d1f;overflow:auto;padding:0}
+body.setup #setup{display:block}
+.wrap{max-width:720px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:32px;font-weight:700;letter-spacing:-.02em}
+.lead{color:#6e6e73;font-size:16px;margin-top:6px;line-height:1.45}
+.panel{background:#fff;border-radius:20px;padding:22px;margin-top:20px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.panel h2{font-size:19px;font-weight:600;letter-spacing:-.01em;margin-bottom:12px}
+.panel p,.panel li{font-size:14.5px;line-height:1.5;color:#3a3a3c}
+.panel ol{padding-left:20px;display:grid;gap:6px}
+.panel a{color:#0071e3;text-decoration:none}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.box{display:flex;gap:8px;margin-top:12px}
+input[type=text]{flex:1;min-width:0;padding:11px 13px;border-radius:12px;border:1px solid #d2d2d7;font:inherit;font-size:14px;background:#fafafa;color:#1d1d1f}
+input[type=text]:focus,select:focus{outline:2px solid #0071e3;outline-offset:1px}
+button{font:inherit;font-size:14px;font-weight:600;padding:11px 16px;border:0;border-radius:12px;background:#0071e3;color:#fff;cursor:pointer}
+button:hover{background:#0077ed}
+button.sec{background:#e8e8ed;color:#1d1d1f}
+button.sec:hover{background:#dcdce1}
+.status{margin-top:10px;font-size:13.5px;color:#6e6e73}
+.status.ok{color:#1f8a3b;font-weight:600}
+.status.err{color:#d70015}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+.grid label{display:grid;gap:6px;font-size:13px;font-weight:500;color:#6e6e73}
+select{padding:10px 12px;border-radius:12px;border:1px solid #d2d2d7;font:inherit;font-size:14px;background:#fafafa;color:#1d1d1f}
+input[type=color]{width:100%;height:40px;border:1px solid #d2d2d7;border-radius:12px;background:#fafafa;padding:3px}
+input[type=range]{width:100%;accent-color:#0071e3}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;margin-top:16px}
+.checks label{display:flex;align-items:center;gap:9px;font-size:14px;color:#1d1d1f}
+.checks input{width:18px;height:18px;accent-color:#0071e3}
+#preview{margin-top:16px;border-radius:16px;padding:28px;overflow:auto;min-height:170px;
+  background:conic-gradient(#d9d9de 25%,#e9e9ed 0 50%,#d9d9de 0 75%,#e9e9ed 0) 0 0/20px 20px}
+.warn{background:#fff4e5;color:#8a4b00;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none;line-height:1.45}
+@media (max-width:560px){.grid,.checks{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.card,.pop,.mq.run>span{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="wrap">
+    <h1>Now Playing</h1>
+    <p class="lead">Mostrá en tu stream lo que estás escuchando en Spotify. Se conecta una sola vez y se actualiza solo.</p>
+
+    <div class="panel">
+      <h2>1. Conectar Spotify</h2>
+      <ol>
+        <li>Entrá a <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> y creá una app (el nombre es lo de menos).</li>
+        <li>En <b>Redirect URIs</b> pegá exactamente esto:</li>
+      </ol>
+      <div class="box"><input type="text" id="ruri" readonly><button class="sec" id="copyRuri">Copiar</button></div>
+      <div class="warn" id="httpsWarn">Este archivo tiene que estar alojado en una dirección https (por ejemplo GitHub Pages). Abierto desde tu compu como archivo, Spotify no deja iniciar sesión.</div>
+      <ol start="3" style="margin-top:12px">
+        <li>Marcá <b>Web API</b>, guardá, y copiá el <b>Client ID</b> de la app.</li>
+      </ol>
+      <div class="box"><input type="text" id="cid" placeholder="Pegá acá el Client ID" autocomplete="off" spellcheck="false"><button id="connect">Conectar</button></div>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="panel">
+      <h2>2. Personalizar</h2>
+      <div class="grid">
+        <label>Tema<select id="c-theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></label>
+        <label>Formato<select id="c-layout"><option value="card">Tarjeta</option><option value="compact">Compacto</option></select></label>
+        <label>Portada<select id="c-cover"><option value="square">Cuadrada</option><option value="round">Redonda (gira como vinilo)</option></select></label>
+        <label>Color de la barra<input type="color" id="c-accent" value="#ffffff"></label>
+        <label style="grid-column:1/-1">Tamaño<input type="range" id="c-scale" min="0.6" max="1.8" step="0.05"></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-progress">Barra de progreso</label>
+        <label><input type="checkbox" id="c-time">Tiempos</label>
+        <label><input type="checkbox" id="c-art">Fondo con la portada</label>
+        <label><input type="checkbox" id="c-logo">Logo de Spotify</label>
+        <label><input type="checkbox" id="c-hide">Ocultar cuando está en pausa</label>
+      </div>
+      <div id="preview"></div>
+    </div>
+
+    <div class="panel">
+      <h2>3. Ponerlo en OBS</h2>
+      <p>Copiá este link y agregalo en OBS como <b>Fuente &gt; Navegador</b> (ancho 500, alto 200 va bien; sacá el CSS personalizado que viene por defecto).</p>
+      <div class="box"><input type="text" id="url" readonly><button id="copyUrl">Copiar</button></div>
+      <p style="margin-top:12px">Este link ya incluye tu sesión de Spotify, así que OBS se conecta solo, sin hacer nada más. Tratalo como privado: no lo muestres en pantalla ni lo compartas (solo permite ver qué estás escuchando, pero es tuyo). Si se filtra, quitá el acceso de tu app en <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a> y conectá de nuevo para generar un link nuevo.</p>
+      <div class="box"><button class="sec" id="logout" style="display:none">Desconectar Spotify</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="stage">
+  <div class="card" id="card" data-theme="dark" data-layout="card" data-cover="square">
+    <div class="bgart"></div>
+    <div class="cw"><div class="cover"></div></div>
+    <div class="info">
+      <div class="mq t" id="t"></div>
+      <div class="mq a" id="a"></div>
+      <div class="prog">
+        <div class="bar"><i id="fill"></i></div>
+        <div class="times"><span id="tc">0:00</span><span id="td">0:00</span></div>
+      </div>
+    </div>
+    <svg class="sp" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.52 17.34c-.24.36-.66.48-1.02.24-2.82-1.74-6.36-2.1-10.56-1.14-.42.12-.78-.18-.9-.54-.12-.42.18-.78.54-.9 4.56-1.02 8.52-.6 11.64 1.32.42.18.48.66.3 1.02zm1.44-3.3c-.3.42-.84.6-1.26.3-3.24-1.98-8.16-2.58-11.94-1.38-.48.12-.99-.12-1.11-.6-.12-.48.12-.99.6-1.11 4.38-1.32 9.78-.66 13.5 1.62.36.18.54.78.21 1.17zm.12-3.36C15.24 8.4 8.88 8.16 5.22 9.3c-.6.18-1.2-.18-1.38-.72-.18-.6.18-1.2.72-1.38 4.26-1.26 11.28-1.02 15.72 1.62.54.3.72 1.02.42 1.56-.3.42-1.02.6-1.56.3z"/></svg>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const g = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const s = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const d = k => { try { localStorage.removeItem(k); } catch (e) {} };
+
+  const TOKEN = 'https://accounts.spotify.com/api/token';
+  const SCOPES = 'user-read-currently-playing user-read-playback-state';
+  const REDIRECT = location.origin + location.pathname;
+  const q = new URLSearchParams(location.search);
+
+  /* ---------- Configuración (por URL) ---------- */
+  const DEF = { theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1 };
+  const cfg = { ...DEF };
+  const bool = k => { if (q.has(k)) cfg[k] = q.get(k) === '1' ? 1 : 0; };
+  if (['dark','light'].includes(q.get('theme'))) cfg.theme = q.get('theme');
+  if (['card','compact'].includes(q.get('layout'))) cfg.layout = q.get('layout');
+  if (['square','round'].includes(q.get('cover'))) cfg.cover = q.get('cover');
+  if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(q.get('accent') || '')) cfg.accent = q.get('accent');
+  const sc = parseFloat(q.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
+  ['progress','time','art','hide','logo'].forEach(bool);
+  if (q.get('cid')) s('sp_cid', q.get('cid'));
+  if (q.get('rt') && !g('sp_rt')) s('sp_rt', q.get('rt'));
+
+  function applyCfg() {
+    const c = $('#card');
+    c.dataset.theme = cfg.theme; c.dataset.layout = cfg.layout; c.dataset.cover = cfg.cover;
+    const acc = cfg.accent ? '#' + cfg.accent : (cfg.theme === 'light' ? '#1d1d1f' : '#ffffff');
+    document.documentElement.style.setProperty('--accent', acc);
+    document.documentElement.style.setProperty('--s', cfg.scale);
+    c.classList.toggle('noprog', !cfg.progress);
+    c.classList.toggle('notime', !cfg.time);
+    c.classList.toggle('noart', !cfg.art);
+    c.classList.toggle('nologo', !cfg.logo);
+    shownId = null;
+  }
+
+  /* ---------- Auth (PKCE, sin secretos) ---------- */
+  const rand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, x => ('0' + x.toString(16)).slice(-2)).join(''); };
+  async function challenge(v) {
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
+    return btoa(String.fromCharCode(...new Uint8Array(h))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  const form = o => ({ method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams(o) });
+  function saveTokens(j) {
+    s('sp_at', j.access_token);
+    s('sp_exp', Date.now() + j.expires_in * 1000);
+    if (j.refresh_token) s('sp_rt', j.refresh_token);
+  }
+  function logout() { ['sp_at','sp_exp','sp_rt','sp_v'].forEach(d); }
+
+  async function login() {
+    const cid = $('#cid').value.trim();
+    if (!cid) return setStatus('Pegá primero el Client ID.', 'err');
+    s('sp_cid', cid);
+    const v = rand(48); s('sp_v', v);
+    const state = JSON.stringify({ s: location.search, h: location.hash });
+    const p = new URLSearchParams({
+      client_id: cid, response_type: 'code', redirect_uri: REDIRECT, scope: SCOPES,
+      code_challenge_method: 'S256', code_challenge: await challenge(v), state
+    });
+    location.href = 'https://accounts.spotify.com/authorize?' + p;
+  }
+
+  async function handleCallback() {
+    const code = q.get('code'), err = q.get('error');
+    if (!code && !err) return null;
+    let st = { s: '', h: '' };
+    try { st = JSON.parse(q.get('state')); } catch (e) {}
+    const back = location.pathname + (st.s || '') + (st.h || '');
+    if (err) { history.replaceState(null, '', back); return 'Spotify canceló el inicio de sesión (' + err + ').'; }
+    try {
+      const r = await fetch(TOKEN, form({
+        client_id: g('sp_cid'), grant_type: 'authorization_code', code,
+        redirect_uri: REDIRECT, code_verifier: g('sp_v')
+      }));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error_description || j.error);
+      saveTokens(j);
+      location.replace(back);
+      return 'redirect';
+    } catch (e) {
+      history.replaceState(null, '', back);
+      return 'No se pudo conectar: ' + e.message + '. Revisá el Client ID y el Redirect URI.';
+    }
+  }
+
+  async function getToken() {
+    if (g('sp_at') && Date.now() < (+g('sp_exp') || 0) - 60000) return g('sp_at');
+    if (!g('sp_rt')) return null;
+    try {
+      const r = await fetch(TOKEN, form({ grant_type:'refresh_token', refresh_token:g('sp_rt'), client_id:g('sp_cid') }));
+      if (r.ok) { saveTokens(await r.json()); return g('sp_at'); }
+      if (r.status === 400 || r.status === 401) {
+        const u = q.get('rt');
+        if (u && u !== g('sp_rt')) { s('sp_rt', u); return getToken(); }
+        logout();
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /* ---------- Render ---------- */
+  const fmt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  let cur = null, shownId = null, preview = false;
+
+  function fit(el, text) {
+    el.classList.remove('run');
+    el.innerHTML = '<span></span>';
+    const sp = el.firstChild; sp.textContent = text;
+    requestAnimationFrame(() => {
+      const over = sp.scrollWidth - el.clientWidth;
+      if (over > 2) {
+        el.style.setProperty('--d', -(over + 10) + 'px');
+        el.style.setProperty('--dur', Math.max(6, over / 18 + 4) + 's');
+        el.classList.add('run');
+      }
+    });
+  }
+
+  function paint() {
+    const card = $('#card');
+    const visible = preview || (!!cur && (cur.playing || !cfg.hide));
+    card.classList.toggle('show', visible);
+    if (!cur) return;
+    card.classList.toggle('playing', cur.playing);
+    if (cur.id !== shownId) {
+      shownId = cur.id;
+      fit($('#t'), cur.title);
+      fit($('#a'), cur.artist);
+      const img = cur.img ? 'url("' + cur.img + '")' : 'none';
+      card.querySelector('.cover').style.backgroundImage = img;
+      card.querySelector('.bgart').style.backgroundImage = img;
+      for (const el of [card.querySelector('.cw'), card.querySelector('.info')]) {
+        el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+      }
+    }
+  }
+
+  function tickBar() {
+    if (!cur) return;
+    let p = cur.prog + (cur.playing ? Date.now() - cur.t : 0);
+    p = cur.demo ? p % cur.dur : Math.min(p, cur.dur);
+    $('#fill').style.width = (cur.dur ? p / cur.dur * 100 : 0) + '%';
+    $('#tc').textContent = fmt(p);
+    $('#td').textContent = fmt(cur.dur);
+  }
+
+  function setTrack(j) {
+    const it = j && j.item;
+    if (!it) { cur = null; return; }
+    const ep = it.type === 'episode';
+    const imgs = (ep ? it.images : (it.album && it.album.images)) || [];
+    cur = {
+      id: it.id || it.name, title: it.name,
+      artist: ep ? (it.show ? it.show.name : '') : it.artists.map(a => a.name).join(', '),
+      img: (imgs[1] || imgs[0] || {}).url || '',
+      dur: it.duration_ms, prog: j.progress_ms || 0, playing: !!j.is_playing, t: Date.now()
+    };
+  }
+
+  /* ---------- Spotify polling ---------- */
+  let delay = 3000;
+  async function poll() {
+    try {
+      const t = await getToken();
+      if (!t) { cur = null; return setTimeout(poll, 5000); }
+      const r = await fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=episode', { headers:{ Authorization:'Bearer ' + t } });
+      if (r.status === 204) { cur = null; delay = 3000; }
+      else if (r.status === 401) { s('sp_exp', 0); }
+      else if (r.status === 429) { delay = ((+r.headers.get('Retry-After') || 5) * 1000) + 500; }
+      else if (r.ok) { setTrack(await r.json()); delay = 3000; }
+    } catch (e) {}
+    paint();
+    setTimeout(poll, delay);
+  }
+
+  /* ---------- Panel de ajustes ---------- */
+  function setStatus(msg, cls) { const e = $('#status'); e.textContent = msg; e.className = 'status ' + (cls || ''); }
+  const copy = (inputEl, btn) => {
+    inputEl.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(inputEl.value) : Promise.reject()).catch(() => document.execCommand('copy'));
+    const old = btn.textContent; btn.textContent = 'Copiado'; setTimeout(() => btn.textContent = old, 1400);
+  };
+
+  function buildURL() {
+    const p = [];
+    for (const k of Object.keys(DEF)) if (cfg[k] !== DEF[k]) p.push(k + '=' + encodeURIComponent(cfg[k]));
+    if (g('sp_cid')) p.push('cid=' + encodeURIComponent(g('sp_cid')));
+    if (g('sp_rt')) p.push('rt=' + encodeURIComponent(g('sp_rt')));
+    $('#url').value = REDIRECT + (p.length ? '?' + p.join('&') : '');
+  }
+
+  function readControls() {
+    cfg.theme = $('#c-theme').value; cfg.layout = $('#c-layout').value; cfg.cover = $('#c-cover').value;
+    cfg.scale = parseFloat($('#c-scale').value);
+    for (const k of ['progress','time','art','logo','hide']) cfg[k] = $('#c-' + k).checked ? 1 : 0;
+    const col = $('#c-accent');
+    cfg.accent = col.dataset.touched ? col.value.slice(1) : cfg.accent;
+    applyCfg(); paint(); buildURL();
+  }
+
+  function initSetup(msg) {
+    preview = true;
+    document.body.classList.add('setup');
+    $('#preview').appendChild($('#stage'));
+    const demoImg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/></svg>');
+    cur = { id:'demo', demo:true, title:'Nombre de la canción', artist:'Artista', img:demoImg, dur:215000, prog:84000, playing:true, t:Date.now() };
+
+    $('#ruri').value = REDIRECT;
+    $('#cid').value = g('sp_cid') || '';
+    const secure = location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname);
+    $('#httpsWarn').style.display = secure ? 'none' : 'block';
+    const connected = !!g('sp_rt');
+    $('#logout').style.display = connected ? '' : 'none';
+    if (msg) setStatus(msg, 'err'); else if (connected) setStatus('Conectado a Spotify.', 'ok');
+
+    $('#c-theme').value = cfg.theme; $('#c-layout').value = cfg.layout; $('#c-cover').value = cfg.cover; $('#c-scale').value = cfg.scale;
+    for (const k of ['progress','time','art','logo','hide']) $('#c-' + k).checked = !!cfg[k];
+    if (cfg.accent) { const c = $('#c-accent'); c.value = '#' + (cfg.accent.length === 3 ? cfg.accent.replace(/./g, m => m + m) : cfg.accent); c.dataset.touched = '1'; }
+
+    document.querySelectorAll('#setup select, #setup input[type=checkbox], #setup input[type=range]').forEach(el => el.addEventListener('input', readControls));
+    $('#c-accent').addEventListener('input', e => { e.target.dataset.touched = '1'; readControls(); });
+    $('#connect').onclick = login;
+    $('#logout').onclick = () => { logout(); location.reload(); };
+    $('#copyRuri').onclick = () => copy($('#ruri'), $('#copyRuri'));
+    $('#copyUrl').onclick = () => copy($('#url'), $('#copyUrl'));
+    $('#cid').addEventListener('change', () => { s('sp_cid', $('#cid').value.trim()); buildURL(); });
+    buildURL();
+  }
+
+  /* ---------- Arranque ---------- */
+  (async () => {
+    applyCfg();
+    setInterval(tickBar, 250);
+    const res = await handleCallback();
+    if (res === 'redirect') return;
+    if (res || !g('sp_rt') || location.hash === '#ajustes') {
+      initSetup(res);
+      paint(); tickBar();
+    } else {
+      poll();
+    }
+  })();
+})();
+</script>
+</body>
+</html>
