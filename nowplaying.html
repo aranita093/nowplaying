@@ -51,7 +51,7 @@ body{padding:20px;overflow:hidden}
 .card:not(.nologo) .t{padding-right:24px}
 .prog{margin-top:12px}
 .bar{height:4px;border-radius:4px;background:var(--track);overflow:hidden}
-.bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent);transition:width .3s linear}
+.bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent);transition:width .3s linear,background-color .6s}
 .times{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;font-weight:500;color:var(--sub);font-variant-numeric:tabular-nums}
 .sp{position:absolute;top:15px;right:17px;width:17px;height:17px;color:var(--fg);opacity:.5}
 
@@ -73,6 +73,39 @@ body{padding:20px;overflow:hidden}
 .notime .times{display:none}
 .noart .bgart{display:none}
 .nologo .sp{display:none}
+.notime #tc,.notime #td{display:none}
+
+/* próxima canción */
+.nx{display:none;margin-top:9px;font-size:12px;font-weight:500;color:var(--sub)}
+.nx.on{display:block}
+.card[data-layout=compact] .nx,.card[data-layout=bar] .nx{display:none!important}
+
+/* Liquid Glass */
+.card[data-theme=glass]{--fg:#fff;--base:rgba(40,40,50,.45);--veil:rgba(10,10,20,.12);--stroke:rgba(255,255,255,.35);--sub:rgba(255,255,255,.80);--track:rgba(255,255,255,.28);
+  box-shadow:0 14px 44px rgba(0,0,0,.32),inset 0 1.5px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.14),inset 0 0 0 .5px var(--stroke);
+  text-shadow:0 1px 8px rgba(0,0,0,.25)}
+.card[data-theme=glass] .bgart{filter:blur(34px) saturate(2.3) brightness(1.08)}
+.card[data-theme=glass]::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(135deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,.06) 38%,rgba(255,255,255,0) 60%,rgba(255,255,255,.14) 100%)}
+.card[data-theme=glass] .cover{box-shadow:0 10px 28px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.28)}
+.card[data-theme=glass][data-layout=card]{border-radius:38px}
+.card[data-theme=glass][data-layout=card][data-cover=square] .cover{border-radius:25px}
+
+/* barra larga */
+.card[data-layout=bar]{width:760px;padding:12px 26px 12px 12px;border-radius:999px;gap:16px}
+.card[data-layout=bar]:not(.nologo){padding-right:56px}
+.card[data-layout=bar] .cover{width:64px;height:64px;border-radius:32px;box-shadow:0 5px 14px rgba(0,0,0,.3)}
+.card[data-layout=bar][data-cover=square] .cover{border-radius:16px}
+.card[data-layout=bar] .cover::after{width:12px;height:12px;margin:-6px}
+.card[data-layout=bar] .info{display:grid;grid-template-columns:250px 1fr;column-gap:22px;align-items:center}
+.card[data-layout=bar] .t{grid-column:1;grid-row:1;font-size:17px;padding-right:0}
+.card[data-layout=bar] .a{grid-column:1;grid-row:2;font-size:13px;margin-top:0}
+.card[data-layout=bar] .prog{grid-column:2;grid-row:1/3;margin-top:0;display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:10px}
+.card[data-layout=bar] .times{display:contents}
+.card[data-layout=bar] #tc{order:1}
+.card[data-layout=bar] .bar{order:2}
+.card[data-layout=bar] #td{order:3}
+.card[data-layout=bar] .sp{top:50%;right:22px;margin-top:-8.5px}
 
 /* ---------- Panel de ajustes ---------- */
 #setup{display:none}
@@ -137,8 +170,8 @@ input[type=range]{width:100%;accent-color:#0071e3}
     <div class="panel">
       <h2>2. Personalizar</h2>
       <div class="grid">
-        <label>Tema<select id="c-theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></label>
-        <label>Formato<select id="c-layout"><option value="card">Tarjeta</option><option value="compact">Compacto</option></select></label>
+        <label>Tema<select id="c-theme"><option value="dark">Oscuro</option><option value="light">Claro</option><option value="glass">Liquid Glass</option></select></label>
+        <label>Formato<select id="c-layout"><option value="card">Tarjeta</option><option value="compact">Compacto</option><option value="bar">Barra larga</option></select></label>
         <label>Portada<select id="c-cover"><option value="square">Cuadrada</option><option value="round">Redonda (gira como vinilo)</option></select></label>
         <label>Color de la barra<input type="color" id="c-accent" value="#ffffff"></label>
         <label style="grid-column:1/-1">Tamaño<input type="range" id="c-scale" min="0.6" max="1.8" step="0.05"></label>
@@ -149,13 +182,15 @@ input[type=range]{width:100%;accent-color:#0071e3}
         <label><input type="checkbox" id="c-art">Fondo con la portada</label>
         <label><input type="checkbox" id="c-logo">Logo de Spotify</label>
         <label><input type="checkbox" id="c-hide">Ocultar cuando está en pausa</label>
+        <label><input type="checkbox" id="c-auto">Color según la portada</label>
+        <label><input type="checkbox" id="c-next">Mostrar la próxima canción</label>
       </div>
       <div id="preview"></div>
     </div>
 
     <div class="panel">
       <h2>3. Ponerlo en OBS</h2>
-      <p>Copiá este link y agregalo en OBS como <b>Fuente &gt; Navegador</b> (ancho 500, alto 200 va bien; sacá el CSS personalizado que viene por defecto).</p>
+      <p>Copiá este link y agregalo en OBS como <b>Fuente &gt; Navegador</b> (tamaño según el formato: tarjeta 500×200, compacto 400×100, barra larga 800×120; si agrandás el tamaño en los ajustes, multiplicalo; sacá el CSS personalizado que viene por defecto).</p>
       <div class="box"><input type="text" id="url" readonly><button id="copyUrl">Copiar</button></div>
       <p style="margin-top:12px">Este link ya incluye tu sesión de Spotify, así que OBS se conecta solo, sin hacer nada más. Tratalo como privado: no lo muestres en pantalla ni lo compartas (solo permite ver qué estás escuchando, pero es tuyo). Si se filtra, quitá el acceso de tu app en <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a> y conectá de nuevo para generar un link nuevo.</p>
       <div class="box"><button class="sec" id="logout" style="display:none">Desconectar Spotify</button></div>
@@ -174,6 +209,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
         <div class="bar"><i id="fill"></i></div>
         <div class="times"><span id="tc">0:00</span><span id="td">0:00</span></div>
       </div>
+      <div class="mq nx" id="n"></div>
     </div>
     <svg class="sp" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.52 17.34c-.24.36-.66.48-1.02.24-2.82-1.74-6.36-2.1-10.56-1.14-.42.12-.78-.18-.9-.54-.12-.42.18-.78.54-.9 4.56-1.02 8.52-.6 11.64 1.32.42.18.48.66.3 1.02zm1.44-3.3c-.3.42-.84.6-1.26.3-3.24-1.98-8.16-2.58-11.94-1.38-.48.12-.99-.12-1.11-.6-.12-.48.12-.99.6-1.11 4.38-1.32 9.78-.66 13.5 1.62.36.18.54.78.21 1.17zm.12-3.36C15.24 8.4 8.88 8.16 5.22 9.3c-.6.18-1.2-.18-1.38-.72-.18-.6.18-1.2.72-1.38 4.26-1.26 11.28-1.02 15.72 1.62.54.3.72 1.02.42 1.56-.3.42-1.02.6-1.56.3z"/></svg>
   </div>
@@ -192,15 +228,16 @@ input[type=range]{width:100%;accent-color:#0071e3}
   const q = new URLSearchParams(location.search);
 
   /* ---------- Configuración (por URL) ---------- */
-  const DEF = { theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1 };
+  const DEF = { theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1, auto:1, next:0 };
   const cfg = { ...DEF };
   const bool = k => { if (q.has(k)) cfg[k] = q.get(k) === '1' ? 1 : 0; };
-  if (['dark','light'].includes(q.get('theme'))) cfg.theme = q.get('theme');
-  if (['card','compact'].includes(q.get('layout'))) cfg.layout = q.get('layout');
+  if (['dark','light','glass'].includes(q.get('theme'))) cfg.theme = q.get('theme');
+  if (['card','compact','bar'].includes(q.get('layout'))) cfg.layout = q.get('layout');
   if (['square','round'].includes(q.get('cover'))) cfg.cover = q.get('cover');
   if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(q.get('accent') || '')) cfg.accent = q.get('accent');
   const sc = parseFloat(q.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
-  ['progress','time','art','hide','logo'].forEach(bool);
+  ['progress','time','art','hide','logo','auto','next'].forEach(bool);
+  if (cfg.accent && !q.has('auto')) cfg.auto = 0;
   if (q.get('cid')) s('sp_cid', q.get('cid'));
   if (q.get('rt') && !g('sp_rt')) s('sp_rt', q.get('rt'));
 
@@ -214,6 +251,8 @@ input[type=range]{width:100%;accent-color:#0071e3}
     c.classList.toggle('notime', !cfg.time);
     c.classList.toggle('noart', !cfg.art);
     c.classList.toggle('nologo', !cfg.logo);
+    setAccent();
+    shownNext = null;
     shownId = null;
   }
 
@@ -285,6 +324,88 @@ input[type=range]{width:100%;accent-color:#0071e3}
   /* ---------- Render ---------- */
   const fmt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   let cur = null, shownId = null, preview = false;
+  let autoHsl = null, shownNext = null, nextFor = null, nextAt = 0, nextText = '';
+
+  /* ---------- Color según la portada ---------- */
+  function rgb2hsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    let h = 0, s = 0;
+    if (mx !== mn) {
+      const dd = mx - mn;
+      s = l > .5 ? dd / (2 - mx - mn) : dd / (mx + mn);
+      h = mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4;
+      h *= 60;
+    }
+    return { h, s, l };
+  }
+  function hslHex(h, s, l) {
+    const a = s * Math.min(l, 1 - l);
+    const f = n => {
+      const k = (n + h / 30) % 12;
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+    };
+    return '#' + f(0) + f(8) + f(4);
+  }
+  function dominant(url) {
+    return new Promise(res => {
+      if (!url) return res(null);
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onerror = () => res(null);
+      im.onload = () => {
+        try {
+          const N = 32, c = document.createElement('canvas');
+          c.width = c.height = N;
+          const x = c.getContext('2d', { willReadFrequently: true });
+          x.drawImage(im, 0, 0, N, N);
+          const px = x.getImageData(0, 0, N, N).data, bins = {};
+          for (let i = 0; i < px.length; i += 4) {
+            if (px[i + 3] < 200) continue;
+            const { h, s, l } = rgb2hsl(px[i], px[i + 1], px[i + 2]);
+            if (l < .1 || l > .93 || s < .18) continue;
+            const w = s * (1 - Math.abs(2 * l - 1)) + .02, k = Math.floor(h / 24), rad = h * Math.PI / 180;
+            const b = bins[k] || (bins[k] = { w: 0, hx: 0, hy: 0, s: 0, l: 0 });
+            b.w += w; b.hx += Math.cos(rad) * w; b.hy += Math.sin(rad) * w; b.s += s * w; b.l += l * w;
+          }
+          let best = null;
+          for (const k in bins) if (!best || bins[k].w > best.w) best = bins[k];
+          if (!best || best.w < 6) return res(null);
+          let h = Math.atan2(best.hy, best.hx) * 180 / Math.PI;
+          if (h < 0) h += 360;
+          res({ h, s: best.s / best.w, l: best.l / best.w });
+        } catch (e) { res(null); }
+      };
+      im.src = url;
+    });
+  }
+  function setAccent() {
+    const c = $('#card');
+    if (cfg.auto && autoHsl) {
+      const s = Math.max(autoHsl.s, .55);
+      const l = cfg.theme === 'light' ? Math.min(autoHsl.l, .42) : Math.max(autoHsl.l, .66);
+      c.style.setProperty('--accent', hslHex(autoHsl.h, s, l));
+    } else c.style.removeProperty('--accent');
+  }
+  let autoFor = null;
+  function updateAuto(url) {
+    autoFor = url;
+    dominant(url).then(v => { if (autoFor === url) { autoHsl = v; setAccent(); } });
+  }
+
+  /* ---------- Próxima canción ---------- */
+  async function loadNext(t) {
+    if (!cfg.next || !cur) return;
+    if (cur.id === nextFor && Date.now() - nextAt < 20000) return;
+    if (cur.id !== nextFor) nextText = '';
+    nextFor = cur.id; nextAt = Date.now();
+    try {
+      const r = await fetch('https://api.spotify.com/v1/me/player/queue', { headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok) { nextText = ''; return; }
+      const j = await r.json(), n = j.queue && j.queue[0];
+      nextText = n ? n.name + (n.artists && n.artists.length ? ' – ' + n.artists.map(a => a.name).join(', ') : (n.show ? ' – ' + n.show.name : '')) : '';
+    } catch (e) { nextText = ''; }
+  }
 
   function fit(el, text) {
     el.classList.remove('run');
@@ -316,6 +437,14 @@ input[type=range]{width:100%;accent-color:#0071e3}
       for (const el of [card.querySelector('.cw'), card.querySelector('.info')]) {
         el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
       }
+      updateAuto(cur.img);
+    }
+    const want = (cfg.next && cur.id === nextFor) ? nextText : '';
+    if (want !== shownNext) {
+      shownNext = want;
+      const nx = $('#n');
+      nx.classList.toggle('on', !!want);
+      if (want) fit(nx, want); else nx.innerHTML = '';
     }
   }
 
@@ -351,7 +480,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
       if (r.status === 204) { cur = null; delay = 3000; }
       else if (r.status === 401) { s('sp_exp', 0); }
       else if (r.status === 429) { delay = ((+r.headers.get('Retry-After') || 5) * 1000) + 500; }
-      else if (r.ok) { setTrack(await r.json()); delay = 3000; }
+      else if (r.ok) { setTrack(await r.json()); delay = 3000; await loadNext(t); }
     } catch (e) {}
     paint();
     setTimeout(poll, delay);
@@ -376,7 +505,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
   function readControls() {
     cfg.theme = $('#c-theme').value; cfg.layout = $('#c-layout').value; cfg.cover = $('#c-cover').value;
     cfg.scale = parseFloat($('#c-scale').value);
-    for (const k of ['progress','time','art','logo','hide']) cfg[k] = $('#c-' + k).checked ? 1 : 0;
+    for (const k of ['progress','time','art','logo','hide','auto','next']) cfg[k] = $('#c-' + k).checked ? 1 : 0;
     const col = $('#c-accent');
     cfg.accent = col.dataset.touched ? col.value.slice(1) : cfg.accent;
     applyCfg(); paint(); buildURL();
@@ -388,6 +517,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
     $('#preview').appendChild($('#stage'));
     const demoImg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/></svg>');
     cur = { id:'demo', demo:true, title:'Nombre de la canción', artist:'Artista', img:demoImg, dur:215000, prog:84000, playing:true, t:Date.now() };
+    nextFor = 'demo'; nextText = 'Siguiente canción – Artista';
 
     $('#ruri').value = REDIRECT;
     $('#cid').value = g('sp_cid') || '';
@@ -398,11 +528,11 @@ input[type=range]{width:100%;accent-color:#0071e3}
     if (msg) setStatus(msg, 'err'); else if (connected) setStatus('Conectado a Spotify.', 'ok');
 
     $('#c-theme').value = cfg.theme; $('#c-layout').value = cfg.layout; $('#c-cover').value = cfg.cover; $('#c-scale').value = cfg.scale;
-    for (const k of ['progress','time','art','logo','hide']) $('#c-' + k).checked = !!cfg[k];
+    for (const k of ['progress','time','art','logo','hide','auto','next']) $('#c-' + k).checked = !!cfg[k];
     if (cfg.accent) { const c = $('#c-accent'); c.value = '#' + (cfg.accent.length === 3 ? cfg.accent.replace(/./g, m => m + m) : cfg.accent); c.dataset.touched = '1'; }
 
     document.querySelectorAll('#setup select, #setup input[type=checkbox], #setup input[type=range]').forEach(el => el.addEventListener('input', readControls));
-    $('#c-accent').addEventListener('input', e => { e.target.dataset.touched = '1'; readControls(); });
+    $('#c-accent').addEventListener('input', e => { e.target.dataset.touched = '1'; $('#c-auto').checked = false; readControls(); });
     $('#connect').onclick = login;
     $('#logout').onclick = () => { logout(); location.reload(); };
     $('#copyRuri').onclick = () => copy($('#ruri'), $('#copyRuri'));
