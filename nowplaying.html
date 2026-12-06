@@ -157,7 +157,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
       <h2>3. Ponerlo en OBS</h2>
       <p>Copiá este link y agregalo en OBS como <b>Fuente &gt; Navegador</b> (ancho 500, alto 200 va bien; sacá el CSS personalizado que viene por defecto).</p>
       <div class="box"><input type="text" id="url" readonly><button id="copyUrl">Copiar</button></div>
-      <p style="margin-top:12px">La primera vez, OBS no tiene tu sesión: hacé clic derecho en la fuente, elegí <b>Interactuar</b> y tocá <b>Conectar</b> adentro de esa ventana. Después queda guardado.</p>
+      <p style="margin-top:12px">Este link ya incluye tu sesión de Spotify, así que OBS se conecta solo, sin hacer nada más. Tratalo como privado: no lo muestres en pantalla ni lo compartas (solo permite ver qué estás escuchando, pero es tuyo). Si se filtra, quitá el acceso de tu app en <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a> y conectá de nuevo para generar un link nuevo.</p>
       <div class="box"><button class="sec" id="logout" style="display:none">Desconectar Spotify</button></div>
     </div>
   </div>
@@ -202,6 +202,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
   const sc = parseFloat(q.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
   ['progress','time','art','hide','logo'].forEach(bool);
   if (q.get('cid')) s('sp_cid', q.get('cid'));
+  if (q.get('rt') && !g('sp_rt')) s('sp_rt', q.get('rt'));
 
   function applyCfg() {
     const c = $('#card');
@@ -272,7 +273,11 @@ input[type=range]{width:100%;accent-color:#0071e3}
     try {
       const r = await fetch(TOKEN, form({ grant_type:'refresh_token', refresh_token:g('sp_rt'), client_id:g('sp_cid') }));
       if (r.ok) { saveTokens(await r.json()); return g('sp_at'); }
-      if (r.status === 400 || r.status === 401) logout();
+      if (r.status === 400 || r.status === 401) {
+        const u = q.get('rt');
+        if (u && u !== g('sp_rt')) { s('sp_rt', u); return getToken(); }
+        logout();
+      }
     } catch (e) {}
     return null;
   }
@@ -364,6 +369,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
     const p = [];
     for (const k of Object.keys(DEF)) if (cfg[k] !== DEF[k]) p.push(k + '=' + encodeURIComponent(cfg[k]));
     if (g('sp_cid')) p.push('cid=' + encodeURIComponent(g('sp_cid')));
+    if (g('sp_rt')) p.push('rt=' + encodeURIComponent(g('sp_rt')));
     $('#url').value = REDIRECT + (p.length ? '?' + p.join('&') : '');
   }
 
