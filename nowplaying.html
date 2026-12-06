@@ -75,6 +75,20 @@ body{padding:20px;overflow:hidden}
 .nologo .sp{display:none}
 .notime #tc,.notime #td{display:none}
 
+/* cambio de canción */
+.t{--i:0}.a{--i:1}.prog{--i:2}.nx{--i:3}
+.t,.a,.prog,.nx{transition:opacity .16s ease,transform .16s ease,filter .16s ease}
+.info.out .t,.info.out .a,.info.out .prog,.info.out .nx{opacity:0;transform:translateY(-8px);filter:blur(5px)}
+.info.anim .t,.info.anim .a,.info.anim .prog,.info.anim .nx{animation:textIn .75s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 70ms)}
+@keyframes textIn{from{opacity:0;transform:translateY(12px);filter:blur(6px)}to{opacity:1;transform:none;filter:blur(0)}}
+.cw.cin{animation:coverIn .8s cubic-bezier(.2,.8,.2,1)}
+@keyframes coverIn{from{transform:scale(.88)}to{transform:none}}
+.gcover{position:absolute;left:0;top:0;pointer-events:none;animation:ghostOut .7s ease forwards!important}
+@keyframes ghostOut{to{opacity:0;transform:scale(1.1);filter:blur(8px)}}
+.gbg{animation:fadeOut 1s ease forwards}
+@keyframes fadeOut{to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.info.anim .t,.info.anim .a,.info.anim .prog,.info.anim .nx{animation:none!important}.gcover,.gbg{display:none}}
+
 /* próxima canción */
 .nx{display:none;margin-top:9px;font-size:12px;font-weight:500;color:var(--sub)}
 .nx.on{display:block}
@@ -393,6 +407,41 @@ input[type=range]{width:100%;accent-color:#0071e3}
     dominant(url).then(v => { if (autoFor === url) { autoHsl = v; setAccent(); } });
   }
 
+  /* ---------- Transición entre canciones ---------- */
+  let swapTimer = null, lastId = null;
+  function setArt(t) {
+    const card = $('#card'), img = t.img ? 'url("' + t.img + '")' : 'none';
+    card.querySelector('.cover').style.backgroundImage = img;
+    card.querySelector('.bgart').style.backgroundImage = img;
+    updateAuto(t.img);
+  }
+  function setText(t) { fit($('#t'), t.title); fit($('#a'), t.artist); }
+  function ghost(el, cls, after) {
+    const g = el.cloneNode(true);
+    g.classList.add(cls);
+    if (after) el.parentNode.insertBefore(g, el.nextSibling); else el.parentNode.appendChild(g);
+    setTimeout(() => g.remove(), 1100);
+  }
+  function changeTrack(t, animate) {
+    clearTimeout(swapTimer);
+    const card = $('#card'), info = card.querySelector('.info'), cw = card.querySelector('.cw');
+    if (!animate) { setArt(t); setText(t); return; }
+    // la portada y el fondo viejos se desvanecen encima de los nuevos
+    ghost(card.querySelector('.cover'), 'gcover', false);
+    ghost(card.querySelector('.bgart'), 'gbg', true);
+    setArt(t);
+    cw.classList.remove('cin'); void cw.offsetWidth; cw.classList.add('cin');
+    // los textos viejos salen, y los nuevos entran escalonados
+    info.classList.remove('anim');
+    info.classList.add('out');
+    swapTimer = setTimeout(() => {
+      setText(t);
+      const fill = $('#fill');
+      fill.style.transition = 'none'; fill.style.width = '0%'; void fill.offsetWidth; fill.style.transition = '';
+      info.classList.remove('out'); void info.offsetWidth; info.classList.add('anim');
+    }, 160);
+  }
+
   /* ---------- Próxima canción ---------- */
   async function loadNext(t) {
     if (!cfg.next || !cur) return;
@@ -429,15 +478,8 @@ input[type=range]{width:100%;accent-color:#0071e3}
     card.classList.toggle('playing', cur.playing);
     if (cur.id !== shownId) {
       shownId = cur.id;
-      fit($('#t'), cur.title);
-      fit($('#a'), cur.artist);
-      const img = cur.img ? 'url("' + cur.img + '")' : 'none';
-      card.querySelector('.cover').style.backgroundImage = img;
-      card.querySelector('.bgart').style.backgroundImage = img;
-      for (const el of [card.querySelector('.cw'), card.querySelector('.info')]) {
-        el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
-      }
-      updateAuto(cur.img);
+      changeTrack(cur, lastId !== null && lastId !== cur.id);
+      lastId = cur.id;
     }
     const want = (cfg.next && cur.id === nextFor) ? nextText : '';
     if (want !== shownNext) {
@@ -471,19 +513,26 @@ input[type=range]{width:100%;accent-color:#0071e3}
   }
 
   /* ---------- Spotify polling ---------- */
-  let delay = 3000;
+  const BASE = 1500;
+  let delay = BASE;
   async function poll() {
     try {
       const t = await getToken();
       if (!t) { cur = null; return setTimeout(poll, 5000); }
       const r = await fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=episode', { headers:{ Authorization:'Bearer ' + t } });
-      if (r.status === 204) { cur = null; delay = 3000; }
+      if (r.status === 204) { cur = null; delay = BASE; }
       else if (r.status === 401) { s('sp_exp', 0); }
       else if (r.status === 429) { delay = ((+r.headers.get('Retry-After') || 5) * 1000) + 500; }
-      else if (r.ok) { setTrack(await r.json()); delay = 3000; await loadNext(t); }
+      else if (r.ok) { setTrack(await r.json()); delay = BASE; paint(); loadNext(t).then(paint); }
     } catch (e) {}
     paint();
-    setTimeout(poll, delay);
+    // si la canción está por terminar, volver a consultar justo cuando termina
+    let wait = delay;
+    if (cur && cur.playing && cur.dur) {
+      const rem = cur.dur - cur.prog - (Date.now() - cur.t);
+      wait = Math.min(delay, Math.max(300, rem + 350));
+    }
+    setTimeout(poll, wait);
   }
 
   /* ---------- Panel de ajustes ---------- */
