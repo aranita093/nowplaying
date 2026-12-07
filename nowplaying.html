@@ -121,6 +121,22 @@ body{padding:20px;overflow:hidden}
 .card[data-layout=bar] #td{order:3}
 .card[data-layout=bar] .sp{top:50%;right:22px;margin-top:-8.5px}
 
+/* ---------- Modo overlay (app de Windows) ---------- */
+.ctl{display:none}
+body.app{padding:48px;user-select:none;-webkit-user-select:none;cursor:default}
+body.app #stage{zoom:1;transform:scale(var(--s));transform-origin:0 0}
+body.app .ctl{display:flex;justify-content:center;gap:8px;margin-top:12px;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
+body.app #stage:hover .ctl{opacity:1;transform:none;pointer-events:auto}
+.ctl button{width:46px;height:38px;border:0;border-radius:19px;display:grid;place-items:center;cursor:pointer;color:var(--cf);background:var(--cbg);
+  box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 0 0 .5px var(--cstroke);transition:transform .15s ease,box-shadow .2s}
+.ctl button:hover{transform:scale(1.07)}
+.ctl button:active{transform:scale(.94)}
+.ctl svg{width:18px;height:18px;fill:currentColor}
+#stage[data-theme=dark]{--cf:#fff;--cbg:rgba(28,28,30,.88);--cstroke:rgba(255,255,255,.16)}
+#stage[data-theme=light]{--cf:#1d1d1f;--cbg:rgba(250,250,252,.92);--cstroke:rgba(0,0,0,.08)}
+#stage[data-theme=glass]{--cf:#fff;--cbg:rgba(70,70,85,.55);--cstroke:rgba(255,255,255,.35)}
+.ctl.err button{box-shadow:0 0 0 2px #ff453a}
+
 /* ---------- Panel de ajustes ---------- */
 #setup{display:none}
 body.setup{background:#f5f5f7;color:#1d1d1f;overflow:auto;padding:0}
@@ -207,6 +223,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
       <p>Copiá este link y agregalo en OBS como <b>Fuente &gt; Navegador</b> (tamaño según el formato: tarjeta 500×200, compacto 400×100, barra larga 800×120; si agrandás el tamaño en los ajustes, multiplicalo; sacá el CSS personalizado que viene por defecto).</p>
       <div class="box"><input type="text" id="url" readonly><button id="copyUrl">Copiar</button></div>
       <p style="margin-top:12px">Este link ya incluye tu sesión de Spotify, así que OBS se conecta solo, sin hacer nada más. Tratalo como privado: no lo muestres en pantalla ni lo compartas (solo permite ver qué estás escuchando, pero es tuyo). Si se filtra, quitá el acceso de tu app en <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a> y conectá de nuevo para generar un link nuevo.</p>
+      <p style="margin-top:12px"><b>App de Windows:</b> el mismo link sirve para la app. Los botones de saltar, retroceder y pausar necesitan Spotify Premium y el permiso de control: si conectaste antes de que existiera, tocá <b>Desconectar</b>, conectá de nuevo y copiá el link nuevo.</p>
       <div class="box"><button class="sec" id="logout" style="display:none">Desconectar Spotify</button></div>
     </div>
   </div>
@@ -227,6 +244,11 @@ input[type=range]{width:100%;accent-color:#0071e3}
     </div>
     <svg class="sp" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.52 17.34c-.24.36-.66.48-1.02.24-2.82-1.74-6.36-2.1-10.56-1.14-.42.12-.78-.18-.9-.54-.12-.42.18-.78.54-.9 4.56-1.02 8.52-.6 11.64 1.32.42.18.48.66.3 1.02zm1.44-3.3c-.3.42-.84.6-1.26.3-3.24-1.98-8.16-2.58-11.94-1.38-.48.12-.99-.12-1.11-.6-.12-.48.12-.99.6-1.11 4.38-1.32 9.78-.66 13.5 1.62.36.18.54.78.21 1.17zm.12-3.36C15.24 8.4 8.88 8.16 5.22 9.3c-.6.18-1.2-.18-1.38-.72-.18-.6.18-1.2.72-1.38 4.26-1.26 11.28-1.02 15.72 1.62.54.3.72 1.02.42 1.56-.3.42-1.02.6-1.56.3z"/></svg>
   </div>
+  <div class="ctl" id="ctl">
+    <button id="b-prev" title="Anterior" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button id="b-play" title="Pausar / reproducir" aria-label="Pausar o reproducir"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <button id="b-next" title="Siguiente" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7L4 19z"/></svg></button>
+  </div>
 </div>
 
 <script>
@@ -237,7 +259,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
   const d = k => { try { localStorage.removeItem(k); } catch (e) {} };
 
   const TOKEN = 'https://accounts.spotify.com/api/token';
-  const SCOPES = 'user-read-currently-playing user-read-playback-state';
+  const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
   const REDIRECT = location.origin + location.pathname;
   const q = new URLSearchParams(location.search);
 
@@ -265,6 +287,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
     c.classList.toggle('notime', !cfg.time);
     c.classList.toggle('noart', !cfg.art);
     c.classList.toggle('nologo', !cfg.logo);
+    $('#stage').dataset.theme = cfg.theme;
     setAccent();
     shownNext = null;
     shownId = null;
@@ -474,6 +497,10 @@ input[type=range]{width:100%;accent-color:#0071e3}
     const card = $('#card');
     const visible = preview || (!!cur && (cur.playing || !cfg.hide));
     card.classList.toggle('show', visible);
+    if (APP) {
+      const b = $('#b-play'), p = !!(cur && cur.playing);
+      if (b.dataset.p !== String(p)) { b.dataset.p = String(p); b.innerHTML = p ? PAUSE : PLAY; }
+    }
     if (!cur) return;
     card.classList.toggle('playing', cur.playing);
     if (cur.id !== shownId) {
@@ -514,11 +541,17 @@ input[type=range]{width:100%;accent-color:#0071e3}
 
   /* ---------- Spotify polling ---------- */
   const BASE = 1500;
-  let delay = BASE;
+  let delay = BASE, pollTimer = null, polling = false, asked = false;
   async function poll() {
+    polling = true;
     try {
       const t = await getToken();
-      if (!t) { cur = null; return setTimeout(poll, 5000); }
+      if (!t) {
+        cur = null; polling = false; paint();
+        if (APP && !asked && !g('sp_rt')) { asked = true; api.needLink(''); }
+        pollTimer = setTimeout(poll, 5000);
+        return;
+      }
       const r = await fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=episode', { headers:{ Authorization:'Bearer ' + t } });
       if (r.status === 204) { cur = null; delay = BASE; }
       else if (r.status === 401) { s('sp_exp', 0); }
@@ -532,7 +565,8 @@ input[type=range]{width:100%;accent-color:#0071e3}
       const rem = cur.dur - cur.prog - (Date.now() - cur.t);
       wait = Math.min(delay, Math.max(300, rem + 350));
     }
-    setTimeout(poll, wait);
+    polling = false;
+    pollTimer = setTimeout(poll, wait);
   }
 
   /* ---------- Panel de ajustes ---------- */
@@ -590,13 +624,67 @@ input[type=range]{width:100%;accent-color:#0071e3}
     buildURL();
   }
 
+  /* ---------- Modo overlay (app de Windows) ---------- */
+  const api = window.nowplayingApp;
+  const APP = q.get('app') === '1' && !!api;
+  const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+  const PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
+  const flash = () => { const c = $('#ctl'); c.classList.add('err'); setTimeout(() => c.classList.remove('err'), 700); };
+
+  function pollNow() { if (polling) return; clearTimeout(pollTimer); poll(); }
+
+  async function control(action) {
+    const t = await getToken();
+    if (!t) return flash();
+    let method = 'POST', path = action;
+    if (action === 'toggle') {
+      method = 'PUT';
+      path = cur && cur.playing ? 'pause' : 'play';
+      if (cur) { const now = Date.now(); if (cur.playing) cur.prog += now - cur.t; cur.t = now; cur.playing = !cur.playing; paint(); }
+    }
+    try {
+      const r = await fetch('https://api.spotify.com/v1/me/player/' + path, { method, headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok) flash();
+    } catch (e) { flash(); }
+    setTimeout(pollNow, action === 'toggle' ? 600 : 400);
+  }
+
+  function initApp() {
+    document.body.classList.add('app');
+    $('#b-prev').onclick = () => control('previous');
+    $('#b-play').onclick = () => control('toggle');
+    $('#b-next').onclick = () => control('next');
+    // arrastrar la ventana desde la tarjeta
+    $('#card').addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      api.dragStart();
+      const up = () => { api.dragEnd(); window.removeEventListener('mouseup', up); window.removeEventListener('blur', up); };
+      window.addEventListener('mouseup', up);
+      window.addEventListener('blur', up);
+    });
+    // los clics pasan de largo salvo que el mouse esté sobre la tarjeta
+    let ign = true; api.setIgnore(true);
+    document.addEventListener('mousemove', e => {
+      const over = !!e.target.closest('#stage') && $('#card').classList.contains('show');
+      if (over === ign) { ign = !over; api.setIgnore(ign); }
+    });
+    // la ventana se ajusta al tamaño de la tarjeta
+    let lw = 0, lh = 0;
+    setInterval(() => {
+      const r = $('#stage').getBoundingClientRect();
+      const w = Math.ceil(r.right + 48), h = Math.ceil(r.bottom + 48);
+      if (w !== lw || h !== lh) { lw = w; lh = h; api.setSize(w, h); }
+    }, 500);
+  }
+
   /* ---------- Arranque ---------- */
   (async () => {
     applyCfg();
     setInterval(tickBar, 250);
+    if (APP) initApp();
     const res = await handleCallback();
     if (res === 'redirect') return;
-    if (res || !g('sp_rt') || location.hash === '#ajustes') {
+    if (!APP && (res || !g('sp_rt') || location.hash === '#ajustes')) {
       initSetup(res);
       paint(); tickBar();
     } else {
