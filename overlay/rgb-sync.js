@@ -184,6 +184,23 @@ function writeColor(key, dword) {
   return writeQueue;
 }
 
+// Fuerza una comprobación PnP real, sin confiar en la caché tras un USB unplug/replug.
+async function refreshG203Connection() {
+  if (targetLookup) {
+    try { await targetLookup; } catch (e) {}
+  }
+  targetLookup = discoverRegistryTarget();
+  try {
+    cachedTarget = await targetLookup;
+    return { connected: true, device: cachedTarget.name };
+  } catch (error) {
+    cachedTarget = null;
+    return { connected: false, error: error?.message || String(error) };
+  } finally {
+    targetLookup = null;
+  }
+}
+
 async function getG203Status() {
   try {
     const target = await getRegistryTarget();
@@ -245,4 +262,4 @@ function shutdownRgb() {
   }
 }
 
-module.exports = { getRgbCompatibility, getG203Status, applyG203Color, recoverG203Color, shutdownRgb };
+module.exports = { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb };
