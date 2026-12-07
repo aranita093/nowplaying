@@ -253,7 +253,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
         </div></div>
         <div class="step" id="st2"><span class="num">2</span><div class="sb">
           <b>Copiá esta dirección</b>
-          <p>En tu app, buscá <b>Redirect URIs</b>, pegá la dirección de abajo (exacta, sin espacios) y tildá <b>Web API</b>. Después guardá.</p>
+          <p>En tu app, buscá <b>Redirect URIs</b>, pegá la dirección de abajo (exacta, sin espacios) y tildá <b>Web API</b>. Después guardá. En NowPlaying para Windows se usa el navegador predeterminado y esta dirección local para volver a la app.</p>
           <div class="box"><input type="text" id="ruri" readonly><button class="sec" id="copyRuri">Copiar</button></div>
           <div class="warn" id="httpsWarn">Este archivo tiene que estar alojado en una dirección https (por ejemplo GitHub Pages). Abierto desde tu compu como archivo, Spotify no deja iniciar sesión.</div>
         </div></div>
@@ -345,7 +345,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
   const TOKEN = 'https://accounts.spotify.com/api/token';
   const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
-  const REDIRECT = location.origin + location.pathname;
+  const REDIRECT = window.nowplayingApp?.spotifyLogin ? 'http://127.0.0.1:43821/callback' : location.origin + location.pathname;
   // Opcional: si ponés acá el Client ID de TU app de Spotify, la gente conecta con un solo botón.
   // (Spotify, en modo desarrollo, deja usar una app a hasta 5 usuarios que agregues a mano en el Dashboard.)
   const SHARED_CID = 'e4308567253f49c9911df7548a5bd134';
@@ -414,7 +414,29 @@ button:disabled{opacity:.4;cursor:not-allowed}
       client_id: cid, response_type: 'code', redirect_uri: REDIRECT, scope: SCOPES,
       code_challenge_method: 'S256', code_challenge: await challenge(v), state
     });
-    location.href = 'https://accounts.spotify.com/authorize?' + p;
+    const authUrl = 'https://accounts.spotify.com/authorize?' + p;
+    if (window.nowplayingApp?.spotifyLogin) {
+      setStatus('Abriendo tu navegador predeterminado…', 'ok');
+      const result = await window.nowplayingApp.spotifyLogin(authUrl);
+      if (!result?.ok) return setStatus(result?.error || 'No se pudo abrir el navegador.', 'err');
+      if (result.state !== state) return setStatus('La respuesta de Spotify no coincide. Volvé a intentarlo.', 'err');
+      if (result.error) return setStatus('Spotify canceló el inicio de sesión (' + result.error + ').', 'err');
+      if (!result.code) return setStatus('Spotify no devolvió un código de autorización.', 'err');
+      try {
+        const r = await fetch(TOKEN, form({
+          client_id: cid, grant_type: 'authorization_code', code: result.code,
+          redirect_uri: REDIRECT, code_verifier: v
+        }));
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error_description || j.error);
+        saveTokens(j);
+        location.reload();
+      } catch (e) {
+        setStatus('No se pudo completar la conexión: ' + (e.message || e), 'err');
+      }
+      return;
+    }
+    location.href = authUrl;
   }
 
   async function handleCallback() {
