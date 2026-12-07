@@ -8,7 +8,7 @@ const { autoUpdater } = require('electron-updater');
 const gotLock = app.requestSingleInstanceLock();
 
 let cfg = {};
-let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, tray = null, dragTimer = null;
+let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, updaterWin = null, tray = null, dragTimer = null;
 let lastSize = { w: 480, h: 240 };
 let lastRgbHex = null;
 let rgbRecoveryTimer = null;
@@ -321,6 +321,44 @@ async function checkForAppUpdates(manual = false) {
   }
 }
 
+function showUpdaterProgress(percent, status = 'Descargando actualización…') {
+  if (!updaterWin || updaterWin.isDestroyed()) {
+    updaterWin = new BrowserWindow({
+      width: 390, height: 178, resizable: false, minimizable: false,
+      maximizable: false, frame: true, autoHideMenuBar: true,
+      alwaysOnTop: true, skipTaskbar: false, show: false,
+      title: 'Actualizando NowPlaying',
+      backgroundColor: '#101216',
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+    });
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+      *{box-sizing:border-box}body{margin:0;padding:22px;background:#101216;color:#f3f4f6;font:13px Segoe UI,Arial,sans-serif}
+      .title{font-size:16px;font-weight:600;margin-bottom:7px}.status{color:#a8adb7;margin-bottom:15px}
+      .track{height:10px;background:#292e36;border-radius:8px;overflow:hidden}
+      #bar{height:100%;width:0;background:#1ed760;border-radius:8px;transition:width .18s ease}
+      .bottom{display:flex;justify-content:space-between;margin-top:9px;color:#a8adb7;font-size:12px}
+    </style></head><body><div class="title">Actualizando NowPlaying</div><div class="status" id="status">Preparando descarga…</div>
+      <div class="track"><div id="bar"></div></div><div class="bottom"><span>Podés seguir usando la aplicación</span><strong id="pct">0%</strong></div>
+    </body></html>`;
+    updaterWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    updaterWin.once('ready-to-show', () => { if (updaterWin && !updaterWin.isDestroyed()) updaterWin.show(); });
+    updaterWin.on('closed', () => { updaterWin = null; });
+  }
+  const safePercent = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  if (updaterWin && !updaterWin.isDestroyed()) {
+    updaterWin.webContents.executeJavaScript(`
+      document.getElementById('bar').style.width = '${safePercent}%';
+      document.getElementById('pct').textContent = '${safePercent}%';
+      document.getElementById('status').textContent = ${JSON.stringify(status)};
+    `).catch(() => {});
+  }
+}
+
+function closeUpdaterProgress() {
+  if (updaterWin && !updaterWin.isDestroyed()) updaterWin.close();
+  updaterWin = null;
+}
+
 function configureAutoUpdater() {
   if (!app.isPackaged || isPortableBuild()) return;
   autoUpdater.autoDownload = true;
@@ -329,6 +367,7 @@ function configureAutoUpdater() {
   autoUpdater.on('checking-for-update', () => console.info('[Updater] Buscando actualizaciones…'));
   autoUpdater.on('update-available', info => {
     console.info('[Updater] Nueva versión disponible:', info.version);
+    showUpdaterProgress(0, 'Preparando la descarga de la versión ' + info.version + '…');
     dialog.showMessageBox({
       type: 'info',
       title: 'Actualización disponible',
@@ -338,8 +377,14 @@ function configureAutoUpdater() {
     });
   });
   autoUpdater.on('update-not-available', () => console.info('[Updater] Ya tenés la última versión.'));
-  autoUpdater.on('download-progress', progress => console.info('[Updater] Descarga:', Math.round(progress.percent) + '%'));
+  autoUpdater.on('download-progress', progress => {
+    const percent = Math.round(progress.percent);
+    console.info('[Updater] Descarga:', percent + '%');
+    showUpdaterProgress(percent, 'Descargando actualización…');
+  });
   autoUpdater.on('update-downloaded', async info => {
+    showUpdaterProgress(100, 'Descarga completa. Preparando la instalación…');
+    closeUpdaterProgress();
     const choice = await dialog.showMessageBox({
       type: 'info',
       title: 'NowPlaying está actualizado',
@@ -349,7 +394,11 @@ function configureAutoUpdater() {
     });
     if (choice.response === 0) autoUpdater.quitAndInstall();
   });
-  autoUpdater.on('error', error => console.warn('[Updater] Error:', error));
+  autoUpdater.on('error', error => {
+    closeUpdaterProgress();
+    console.warn('[Updater] Error:', error);
+    dialog.showMessageBox({ type: 'warning', title: 'Error al actualizar NowPlaying', message: 'No se pudo descargar la actualización.', detail: error.message, buttons: ['Aceptar'] });
+  });
 }
 
 /* ---------- Bandeja ---------- */
