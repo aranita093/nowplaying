@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: overlay
@@ -17,7 +19,21 @@ jobs:
           node-version: 20
       - run: npm install
       - run: npm run dist
+
+      # Conserva el artefacto de Actions como respaldo.
       - uses: actions/upload-artifact@v4
         with:
           name: NowPlayingOverlay
           path: overlay/dist/*.exe
+
+      # Publica los .exe como archivos individuales en GitHub Releases.
+      - name: Publish portable and installer
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: NowPlaying build #${{ github.run_number }}
+          files: |
+            overlay/dist/NowPlayingOverlay 1.0.0.exe
+            overlay/dist/NowPlayingOverlay Setup 1.0.0.exe
+          generate_release_notes: true
+          make_latest: true
