@@ -801,11 +801,16 @@ button:disabled{opacity:.4;cursor:not-allowed}
             const r = px[i], g = px[i + 1], b = px[i + 2];
             const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
             let bin = bins[key];
-            if (!bin) bin = bins[key] = { n: 0, r: 0, g: 0, b: 0 };
-            bin.n++; bin.r += r; bin.g += g; bin.b += b;
+            if (!bin) bin = bins[key] = { n: 0, score: 0, r: 0, g: 0, b: 0 };
+            // Los negros siguen contando, pero con un peso menor para que no tapen
+            // otros tonos presentes en la portada. El ajuste es gradual y suave.
+            const luma = .2126 * r + .7152 * g + .0722 * b;
+            const darkWeight = .45 + .55 * Math.min(1, luma / 75);
+            bin.n++; bin.score += darkWeight;
+            bin.r += r; bin.g += g; bin.b += b;
           }
           let best = null;
-          for (const key in bins) if (!best || bins[key].n > best.n) best = bins[key];
+          for (const key in bins) if (!best || bins[key].score > best.score) best = bins[key];
           if (!best || !best.n) return res(neutral);
           const r = Math.round(best.r / best.n), g = Math.round(best.g / best.n), b = Math.round(best.b / best.n);
           const hsl = rgb2hsl(r, g, b);
