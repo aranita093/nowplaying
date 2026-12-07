@@ -26,6 +26,8 @@ body{padding:20px;overflow:hidden}
   transition:opacity .5s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.2,.8,.2,1);
 }
 .card.show{opacity:1;transform:none}
+.card.settings-updating{animation:settingsSettle .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes settingsSettle{from{opacity:.82;transform:translateY(3px) scale(.99)}to{opacity:1;transform:none}}
 #viz-wrap{display:none;position:relative;width:380px;height:44px;margin-top:8px;overflow:hidden;border-radius:14px;background:rgba(13,16,21,.48);border:1px solid rgba(255,255,255,.11);box-shadow:0 6px 20px rgba(0,0,0,.16)}
 #stage.viz-on #viz-wrap{display:block}
 #viz-canvas{display:block;width:100%;height:100%}
@@ -422,6 +424,36 @@ button:disabled{opacity:.4;cursor:not-allowed}
   if (cfg.accent && !q.has('auto')) cfg.auto = 0;
   if (q.get('cid')) s('sp_cid', q.get('cid'));
   if (q.get('rt') && !g('sp_rt')) s('sp_rt', q.get('rt'));
+
+  let settingsAnimTimer = null;
+  function applyRuntimeSettings(raw) {
+    let params;
+    try { params = new URL(raw, PAGE_URL).searchParams; } catch (e) { return false; }
+    Object.assign(cfg, DEF);
+    if (['dark','light','glass'].includes(params.get('theme'))) cfg.theme = params.get('theme');
+    if (['card','compact','bar'].includes(params.get('layout'))) cfg.layout = params.get('layout');
+    if (['square','round'].includes(params.get('cover'))) cfg.cover = params.get('cover');
+    if (['wave','classic','fade','slide','zoom'].includes(params.get('tx'))) cfg.tx = params.get('tx');
+    if (['smart','audio'].includes(params.get('vizMode'))) cfg.vizMode = params.get('vizMode');
+    if (['auto','low','medium','high'].includes(params.get('vizQuality'))) cfg.vizQuality = params.get('vizQuality');
+    const vs = parseFloat(params.get('vizSensitivity')); if (vs >= 0.5 && vs <= 2) cfg.vizSensitivity = vs;
+    if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(params.get('accent') || '')) cfg.accent = params.get('accent');
+    const sc = parseFloat(params.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
+    ['explicit','progress','time','art','hide','logo','auto','next','blur','smooth','trans','egg','viz'].forEach(k => {
+      if (params.has(k)) cfg[k] = params.get(k) === '1' ? 1 : 0;
+    });
+    if (cfg.accent && !params.has('auto')) cfg.auto = 0;
+    applyCfg();
+    const card = $('#card');
+    card.classList.remove('settings-updating');
+    void card.offsetWidth;
+    card.classList.add('settings-updating');
+    clearTimeout(settingsAnimTimer);
+    settingsAnimTimer = setTimeout(() => card.classList.remove('settings-updating'), 420);
+    paint();
+    return true;
+  }
+  if (window.nowplayingApp?.onSettings) window.nowplayingApp.onSettings(applyRuntimeSettings);
 
   function applyCfg() {
     const c = $('#card');
