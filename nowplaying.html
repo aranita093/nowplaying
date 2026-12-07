@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<script>if (location.hash === '#ajustes') document.documentElement.classList.add('setup-pending');</script>
 <title>Now Playing</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -187,6 +188,7 @@ body.app #stage:hover .ctl{opacity:1;transform:none;pointer-events:auto}
 .ctl.err button{box-shadow:0 0 0 2px #ff453a}
 
 /* ---------- Panel de ajustes: dark-first ---------- */
+html.setup-pending,html.setup-pending body{background:#090b0f}
 #setup{display:none}
 body.setup{background:#090b0f;color:#f4f5f7;overflow:auto;padding:0;color-scheme:dark}
 body.setup #setup{display:block}
@@ -241,7 +243,7 @@ input[type=range]{width:100%;accent-color:#1ed760}
 button:disabled{opacity:.4;cursor:not-allowed}
 .warn{background:#352716;color:#f4c27c;border:1px solid #5a4022;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none;line-height:1.45}
 @media (max-width:560px){.grid,.checks{grid-template-columns:1fr}.wrap{padding:28px 16px 60px}.panel{padding:19px}}
-@media (prefers-reduced-motion:reduce){.card,.pop,.mq.run>span{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.card,.pop,.mq.run>span,.info.tx-out-fade,.info.tx-in-fade,.info.tx-out-slide,.info.tx-in-slide,.info.tx-out-zoom,.info.tx-in-zoom{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
