@@ -26,6 +26,13 @@ body{padding:20px;overflow:hidden}
   transition:opacity .5s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.2,.8,.2,1);
 }
 .card.show{opacity:1;transform:none}
+#viz-wrap{display:none;position:relative;width:380px;height:44px;margin-top:8px;overflow:hidden;border-radius:14px;background:rgba(13,16,21,.48);border:1px solid rgba(255,255,255,.11);box-shadow:0 6px 20px rgba(0,0,0,.16)}
+#stage.viz-on #viz-wrap{display:block}
+#viz-canvas{display:block;width:100%;height:100%}
+#viz-status{position:absolute;right:8px;top:6px;padding:3px 7px;border-radius:99px;background:rgba(0,0,0,.48);color:#d8ffe5;font-size:9px;line-height:1.2;letter-spacing:.02em;opacity:0;pointer-events:none;transition:opacity .2s}
+#viz-status.on{opacity:1}
+#stage[data-layout=compact] #viz-wrap{width:310px;height:36px}
+#stage[data-layout=bar] #viz-wrap{width:760px;height:48px}
 .card[data-theme=dark]{--fg:#fff;--base:rgba(28,28,30,.88);--veil:rgba(28,28,30,.50);--stroke:rgba(255,255,255,.16);--sub:rgba(255,255,255,.62);--track:rgba(255,255,255,.22)}
 .card[data-theme=light]{--fg:#1d1d1f;--base:rgba(250,250,252,.88);--veil:rgba(255,255,255,.52);--stroke:rgba(0,0,0,.08);--sub:rgba(0,0,0,.55);--track:rgba(0,0,0,.13)}
 .bgart{position:absolute;inset:0;background-size:cover;background-position:center;z-index:0}
@@ -181,6 +188,7 @@ body.app #stage:hover .ctl{opacity:1;transform:none;pointer-events:auto}
   box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 0 0 .5px var(--cstroke);transition:transform .15s ease,box-shadow .2s}
 .ctl button:hover{transform:scale(1.07)}
 .ctl button:active{transform:scale(.94)}
+.ctl button.active{background:#1ed760;color:#07130b;box-shadow:0 0 0 2px rgba(30,215,96,.28),0 6px 18px rgba(0,0,0,.28)}
 .ctl svg{width:18px;height:18px;fill:currentColor}
 #stage[data-theme=dark]{--cf:#fff;--cbg:rgba(28,28,30,.88);--cstroke:rgba(255,255,255,.16)}
 #stage[data-theme=light]{--cf:#1d1d1f;--cbg:rgba(250,250,252,.92);--cstroke:rgba(0,0,0,.08)}
@@ -319,6 +327,16 @@ button:disabled{opacity:.4;cursor:not-allowed}
         <label><input type="checkbox" id="c-blur">Fondo desenfocado en vivo (más nítido, gasta más)</label>
         <label><input type="checkbox" id="c-egg">Sorpresas ✨</label>
       </div>
+      <h3 style="font-size:15px;font-weight:600;margin:22px 0 4px">Visualizador musical</h3>
+      <div class="checks">
+        <label><input type="checkbox" id="c-viz">Activar visualizador</label>
+      </div>
+      <div class="grid" style="margin-top:13px">
+        <label>Modo<select id="c-viz-mode"><option value="smart">Inteligente · animación adaptativa</option><option value="audio">Audio real · espectro de Windows</option></select></label>
+        <label>Calidad<select id="c-viz-quality"><option value="auto">Automática</option><option value="low">Baja · máximo rendimiento</option><option value="medium">Media · equilibrada</option><option value="high">Alta · más detalle</option></select></label>
+        <label style="grid-column:1/-1">Sensibilidad<input type="range" id="c-viz-sensitivity" min="0.5" max="2" step="0.1"></label>
+      </div>
+      <p style="font-size:12.5px;color:#929ba8;margin-top:10px">El modo inteligente usa animaciones livianas basadas en el estado de reproducción. Audio real captura el sonido general de Windows (no solo Spotify), lo procesa localmente y no lo graba ni lo transmite. Para iniciarlo, elegí Audio real y tocá el botón de onda en el overlay. En OBS se muestra el modo inteligente.</p>
       <div class="box" style="margin-top:10px"><button class="sec" id="eggTest">Probar sorpresa</button></div>
       <div id="preview"></div>
     </div>
@@ -350,10 +368,15 @@ button:disabled{opacity:.4;cursor:not-allowed}
     <svg class="sp" viewBox="0 0 24 24" aria-hidden="true"><path class="lg" fill="currentColor" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.52 17.34c-.24.36-.66.48-1.02.24-2.82-1.74-6.36-2.1-10.56-1.14-.42.12-.78-.18-.9-.54-.12-.42.18-.78.54-.9 4.56-1.02 8.52-.6 11.64 1.32.42.18.48.66.3 1.02zm1.44-3.3c-.3.42-.84.6-1.26.3-3.24-1.98-8.16-2.58-11.94-1.38-.48.12-.99-.12-1.11-.6-.12-.48.12-.99.6-1.11 4.38-1.32 9.78-.66 13.5 1.62.36.18.54.78.21 1.17zm.12-3.36C15.24 8.4 8.88 8.16 5.22 9.3c-.6.18-1.2-.18-1.38-.72-.18-.6.18-1.2.72-1.38 4.26-1.26 11.28-1.02 15.72 1.62.54.3.72 1.02.42 1.56-.3.42-1.02.6-1.56.3z"/></svg>
     <svg class="ib" viewBox="-.5 -.5 28 10" aria-hidden="true" shape-rendering="crispEdges"><defs><linearGradient id="ibg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--ibc);stop-opacity:.95"/><stop offset="1" style="stop-color:var(--ibc);stop-opacity:.62"/></linearGradient></defs><path class="px" d="M0 0h3v3h-3zM0 6h3v3h-3zM5 0h3v9h-3zM10 0h3v9h-3zM15 0h3v3h-3zM15 6h3v3h-3zM21 0h3v9h-3zM18 3h9v3h-9z"/></svg>
   </div>
+  <div id="viz-wrap" aria-label="Visualizador musical">
+    <canvas id="viz-canvas"></canvas>
+    <span id="viz-status" role="status"></span>
+  </div>
   <div class="ctl" id="ctl">
     <button id="b-prev" title="Anterior" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
     <button id="b-play" title="Pausar / reproducir" aria-label="Pausar o reproducir"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <button id="b-next" title="Siguiente" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7L4 19z"/></svg></button>
+    <button id="b-viz-audio" title="Iniciar captura de audio real" aria-label="Iniciar captura de audio real" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 9h2v6H3zM7 5h2v14H7zM11 8h2v8h-2zM15 3h2v18h-2zM19 7h2v10h-2z"/></svg></button>
   </div>
 </div>
 
@@ -374,16 +397,19 @@ button:disabled{opacity:.4;cursor:not-allowed}
   const q = new URLSearchParams(location.search);
 
   /* ---------- Configuración (por URL) ---------- */
-  const DEF = { theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1, auto:1, next:0, blur:0, smooth:0, trans:1, egg:1, tx:'wave' };
+  const DEF = { theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1, auto:1, next:0, blur:0, smooth:0, trans:1, egg:1, tx:'wave', viz:0, vizMode:'smart', vizQuality:'auto', vizSensitivity:1 };
   const cfg = { ...DEF };
   const bool = k => { if (q.has(k)) cfg[k] = q.get(k) === '1' ? 1 : 0; };
   if (['dark','light','glass'].includes(q.get('theme'))) cfg.theme = q.get('theme');
   if (['card','compact','bar'].includes(q.get('layout'))) cfg.layout = q.get('layout');
   if (['square','round'].includes(q.get('cover'))) cfg.cover = q.get('cover');
   if (['wave','classic','fade','slide','zoom'].includes(q.get('tx'))) cfg.tx = q.get('tx');
+  if (['smart','audio'].includes(q.get('vizMode'))) cfg.vizMode = q.get('vizMode');
+  if (['auto','low','medium','high'].includes(q.get('vizQuality'))) cfg.vizQuality = q.get('vizQuality');
+  const vs = parseFloat(q.get('vizSensitivity')); if (vs >= 0.5 && vs <= 2) cfg.vizSensitivity = vs;
   if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(q.get('accent') || '')) cfg.accent = q.get('accent');
   const sc = parseFloat(q.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
-  ['progress','time','art','hide','logo','auto','next','blur','smooth','trans','egg'].forEach(bool);
+  ['progress','time','art','hide','logo','auto','next','blur','smooth','trans','egg','viz'].forEach(bool);
   if (cfg.accent && !q.has('auto')) cfg.auto = 0;
   if (q.get('cid')) s('sp_cid', q.get('cid'));
   if (q.get('rt') && !g('sp_rt')) s('sp_rt', q.get('rt'));
@@ -404,7 +430,10 @@ button:disabled{opacity:.4;cursor:not-allowed}
     if (!cfg.egg) c.classList.remove('illit');
     else if (typeof cur !== 'undefined' && cur && cur.artist) c.classList.toggle('illit', isIllit(cur.artist));
     $('#stage').dataset.theme = cfg.theme;
+    $('#stage').dataset.layout = cfg.layout;
+    $('#stage').classList.toggle('viz-on', !!cfg.viz);
     setAccent();
+    scheduleVisualizer();
     shownNext = null;
     shownId = null;
     if (cur && cur.img) bakeBg(cur.img, cfg.theme);
@@ -506,6 +535,187 @@ button:disabled{opacity:.4;cursor:not-allowed}
   const fmt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   let cur = null, shownId = null, preview = false;
   let autoHsl = null, shownNext = null, nextFor = null, nextAt = 0, nextText = '';
+
+  /* ---------- Visualizador musical ---------- */
+  const vizCanvas = $('#viz-canvas');
+  const vizCtx = vizCanvas.getContext('2d', { alpha: true });
+  let vizFrame = 0, vizLastDraw = 0, vizLevels = [];
+  let vizStream = null, vizAudioContext = null, vizAnalyser = null, vizFrequency = null;
+  let vizAudioActive = false, vizAudioStarting = false, vizStatusTimer = null;
+
+  function effectiveVizQuality() {
+    if (cfg.vizQuality !== 'auto') return cfg.vizQuality;
+    const cores = navigator.hardwareConcurrency || 2;
+    return cores <= 2 ? 'low' : cores <= 4 ? 'medium' : 'high';
+  }
+
+  function scheduleVisualizer() {
+    if (cfg.viz && !vizFrame) vizFrame = requestAnimationFrame(drawVisualizer);
+    else if (!cfg.viz && vizFrame) {
+      cancelAnimationFrame(vizFrame);
+      vizFrame = 0;
+      vizCtx.clearRect(0, 0, vizCanvas.width, vizCanvas.height);
+    }
+  }
+
+  function showVizStatus(message, persistent) {
+    const el = $('#viz-status');
+    if (!el) return;
+    clearTimeout(vizStatusTimer);
+    el.textContent = message || '';
+    el.classList.toggle('on', !!message);
+    if (message && !persistent) {
+      vizStatusTimer = setTimeout(() => el.classList.remove('on'), 2600);
+    }
+  }
+
+  function updateVizButton() {
+    const button = $('#b-viz-audio');
+    if (!button) return;
+    const visible = APP && !!cfg.viz && cfg.vizMode === 'audio';
+    button.style.display = visible ? 'grid' : 'none';
+    button.classList.toggle('active', vizAudioActive);
+    button.title = vizAudioActive ? 'Detener captura de audio real' : 'Iniciar captura de audio real';
+    button.setAttribute('aria-label', button.title);
+  }
+
+  async function startAudioCapture() {
+    if (vizAudioActive || vizAudioStarting) return;
+    vizAudioStarting = true;
+    let captured = null;
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('La captura de audio no está disponible en esta versión.');
+      // El clic en el botón del overlay habilita esta solicitud. La app entrega solo loopback de audio.
+      captured = await navigator.mediaDevices.getDisplayMedia({
+        audio: true,
+        video: {
+          width: { ideal: 16 },
+          height: { ideal: 16 },
+          frameRate: { ideal: 1, max: 1 }
+        }
+      });
+      const audioTracks = captured.getAudioTracks();
+      captured.getVideoTracks().forEach(track => track.stop());
+      if (!audioTracks.length) {
+        captured.getTracks().forEach(track => track.stop());
+        throw new Error('Windows no devolvió una pista de audio del sistema.');
+      }
+      vizStream = new MediaStream(audioTracks);
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      vizAudioContext = new AudioContextClass({ latencyHint: 'interactive' });
+      await vizAudioContext.resume();
+      vizAnalyser = vizAudioContext.createAnalyser();
+      vizAnalyser.fftSize = 256;
+      vizAnalyser.smoothingTimeConstant = 0.78;
+      vizAudioContext.createMediaStreamSource(vizStream).connect(vizAnalyser);
+      vizFrequency = new Uint8Array(vizAnalyser.frequencyBinCount);
+      vizAudioActive = true;
+      audioTracks.forEach(track => track.addEventListener('ended', stopAudioCapture, { once: true }));
+      updateVizButton();
+      showVizStatus('AUDIO DE WINDOWS ACTIVO', true);
+    } catch (error) {
+      if (captured) captured.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+      if (vizStream) vizStream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+      if (vizAudioContext && vizAudioContext.state !== 'closed') vizAudioContext.close().catch(() => {});
+      vizStream = null; vizAudioContext = null; vizAnalyser = null; vizFrequency = null;
+      vizAudioActive = false;
+      updateVizButton();
+      showVizStatus('No se pudo capturar audio; usando modo inteligente');
+      console.warn('[Visualizer] Captura de audio no disponible:', error);
+    } finally {
+      vizAudioStarting = false;
+    }
+  }
+
+  function stopAudioCapture() {
+    const stream = vizStream;
+    const context = vizAudioContext;
+    vizStream = null; vizAudioContext = null; vizAnalyser = null; vizFrequency = null;
+    vizAudioActive = false;
+    if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+    if (context && context.state !== 'closed') context.close().catch(() => {});
+    updateVizButton();
+    showVizStatus('Captura de audio detenida');
+  }
+
+  function trackSeed(value) {
+    let hash = 2166136261;
+    for (const ch of String(value || 'nowplaying')) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+    return (hash >>> 0) / 4294967295 * Math.PI * 2;
+  }
+
+  function drawVisualizer(now) {
+    vizFrame = 0;
+    if (!cfg.viz) return;
+    if (document.hidden) { vizFrame = requestAnimationFrame(drawVisualizer); return; }
+
+    const quality = effectiveVizQuality();
+    const fps = quality === 'low' ? 15 : quality === 'medium' ? 24 : 30;
+    if (now - vizLastDraw < 1000 / fps) {
+      vizFrame = requestAnimationFrame(drawVisualizer);
+      return;
+    }
+    vizLastDraw = now;
+
+    const rect = vizCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      vizFrame = requestAnimationFrame(drawVisualizer);
+      return;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const pixelWidth = Math.max(1, Math.round(rect.width * dpr));
+    const pixelHeight = Math.max(1, Math.round(rect.height * dpr));
+    if (vizCanvas.width !== pixelWidth || vizCanvas.height !== pixelHeight) {
+      vizCanvas.width = pixelWidth;
+      vizCanvas.height = pixelHeight;
+    }
+    vizCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    vizCtx.clearRect(0, 0, rect.width, rect.height);
+
+    const count = quality === 'low' ? 18 : quality === 'medium' ? 30 : 44;
+    if (vizLevels.length !== count) vizLevels = Array(count).fill(0);
+    const gap = quality === 'low' ? 3 : 2;
+    const barWidth = Math.max(2, (rect.width - gap * (count - 1)) / count);
+    const color = getComputedStyle($('#card')).getPropertyValue('--accent').trim() || '#1ed760';
+    const phase = now / 1000;
+    const seed = trackSeed(cur && cur.id);
+    const playing = preview || !!(cur && cur.playing);
+
+    if (vizAudioActive && vizAnalyser && vizFrequency) vizAnalyser.getByteFrequencyData(vizFrequency);
+
+    vizCtx.fillStyle = color;
+    for (let i = 0; i < count; i++) {
+      let target;
+      if (vizAudioActive && vizFrequency) {
+        const from = Math.floor(i / count * vizFrequency.length);
+        const to = Math.max(from + 1, Math.floor((i + 1) / count * vizFrequency.length));
+        let sum = 0;
+        for (let j = from; j < to; j++) sum += vizFrequency[j];
+        target = (sum / (to - from)) / 255;
+      } else {
+        const x = i / Math.max(1, count - 1);
+        const bass = Math.exp(-x * 3.1) * 0.34;
+        const waveA = (Math.sin(phase * 2.1 + i * 0.39 + seed) + 1) * 0.17;
+        const waveB = (Math.sin(phase * 1.17 - i * 0.21 + seed * 0.63) + 1) * 0.12;
+        const pulse = (Math.sin(phase * 3.05 + seed) + 1) * 0.10;
+        target = playing ? bass + waveA + waveB + pulse + 0.08 : 0.10 + bass * 0.3;
+      }
+      target = Math.max(0.035, Math.min(1, target * cfg.vizSensitivity));
+      const previous = vizLevels[i] || 0;
+      vizLevels[i] = previous + (target - previous) * (target > previous ? 0.34 : 0.13);
+      const height = Math.max(2, vizLevels[i] * (rect.height - 8));
+      const x = i * (barWidth + gap);
+      vizCtx.globalAlpha = 0.72 + vizLevels[i] * 0.28;
+      vizCtx.fillRect(x, (rect.height - height) / 2, barWidth, height);
+    }
+    vizCtx.globalAlpha = 1;
+    vizFrame = requestAnimationFrame(drawVisualizer);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && vizAudioActive) stopAudioCapture();
+  });
+  window.addEventListener('beforeunload', stopAudioCapture);
 
   /* ---------- Color según la portada ---------- */
   function rgb2hsl(r, g, b) {
@@ -787,8 +997,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     sp.textContent = '';
     chars.forEach((c, i) => {
       const e = document.createElement('span');
-      e.className = 'ch'; e.textContent = c;
-      e.style.setProperty('--d', Math.min((n - 1 - i) * 12, 240) + 'ms');
+      e.className = 'ch'; e.textContent = c;      e.style.setProperty('--d', Math.min((n - 1 - i) * 12, 240) + 'ms');
       sp.appendChild(e);
     });
   }
@@ -947,6 +1156,10 @@ button:disabled{opacity:.4;cursor:not-allowed}
     cfg.scale = parseFloat($('#c-scale').value);
     cfg.tx = $('#c-tx').value;
     for (const k of ['progress','time','art','logo','hide','auto','next','blur','smooth','trans','egg']) cfg[k] = $('#c-' + k).checked ? 1 : 0;
+    cfg.viz = $('#c-viz').checked ? 1 : 0;
+    cfg.vizMode = $('#c-viz-mode').value;
+    cfg.vizQuality = $('#c-viz-quality').value;
+    cfg.vizSensitivity = parseFloat($('#c-viz-sensitivity').value);
     const col = $('#c-accent');
     cfg.accent = col.dataset.touched ? col.value.slice(1) : cfg.accent;
     const cur3 = [cfg.blur, cfg.smooth, cfg.trans].join();
@@ -974,6 +1187,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
     $('#c-theme').value = cfg.theme; $('#c-layout').value = cfg.layout; $('#c-cover').value = cfg.cover; $('#c-scale').value = cfg.scale; $('#c-tx').value = cfg.tx;
     for (const k of ['progress','time','art','logo','hide','auto','next','blur','smooth','trans','egg']) $('#c-' + k).checked = !!cfg[k];
+    $('#c-viz').checked = !!cfg.viz; $('#c-viz-mode').value = cfg.vizMode; $('#c-viz-quality').value = cfg.vizQuality; $('#c-viz-sensitivity').value = cfg.vizSensitivity;
     { const cur3 = [cfg.blur, cfg.smooth, cfg.trans].join(); $('#c-preset').value = Object.keys(PRESETS).find(k => PRESETS[k].join() === cur3) || 'custom'; }
     if (cfg.accent) { const c = $('#c-accent'); c.value = '#' + (cfg.accent.length === 3 ? cfg.accent.replace(/./g, m => m + m) : cfg.accent); c.dataset.touched = '1'; }
 
@@ -1039,6 +1253,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
     $('#b-prev').onclick = () => control('previous');
     $('#b-play').onclick = () => control('toggle');
     $('#b-next').onclick = () => control('next');
+    $('#b-viz-audio').onclick = () => vizAudioActive ? stopAudioCapture() : startAudioCapture();
+    updateVizButton();
     // arrastrar la ventana desde la tarjeta
     $('#card').addEventListener('mousedown', e => {
       if (e.button !== 0) return;

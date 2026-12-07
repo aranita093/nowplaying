@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog, powerMonitor, session, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -153,10 +153,6 @@ function openSettings() {
   const u = new URL(cfg.url);
   u.searchParams.delete('app');
   u.hash = 'ajustes';
-  settingsWin.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
-    return { action: 'deny' };
-  });
   settingsWin.loadURL(u.toString());
   settingsWin.on('closed', () => { settingsWin = null; });
 }
@@ -259,6 +255,33 @@ ipcMain.handle('np:apply', async (e, raw) => {
   } catch (err) { return false; }
 });
 
+/* ---------- Captura local de audio del sistema ---------- */
+function configureSystemAudioCapture() {
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    // Solo el overlay principal puede solicitar loopback y únicamente tras un clic explícito.
+    const authorized = !!win && !win.isDestroyed() && !!request.frame &&
+      request.frame.top === win.webContents.mainFrame &&
+      request.securityOrigin === new URL(cfg.url).origin &&
+      request.userGesture === true;
+    if (!authorized || !request.audioRequested || !request.videoRequested) {
+      callback(null);
+      return;
+    }
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: 16, height: 16 },
+        fetchWindowIcons: false
+      });
+      if (!sources.length) { callback(null); return; }
+      callback({ video: sources[0], audio: 'loopback' });
+    } catch (error) {
+      console.warn('[Visualizer] No se pudo preparar la captura de audio:', error);
+      callback(null);
+    }
+  });
+}
+
 /* ---------- Bandeja ---------- */
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }));
@@ -348,6 +371,7 @@ if (!gotLock) {
   if (cfg.nogpu) app.disableHardwareAcceleration();
   app.whenReady().then(() => {
     load();
+    configureSystemAudioCapture();
     buildTray();
     // Reintenta también al desbloquear la sesión: algunos equipos reanudan
     // USB/Dynamic Lighting unos instantes después del evento resume.
