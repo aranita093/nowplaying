@@ -1,14 +1,17 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { getRgbCompatibility, getG203Status, applyG203Color, shutdownRgb } = require('./rgb-sync');
+const { getRgbCompatibility, getG203Status, applyG203Color, recoverG203Color, shutdownRgb } = require('./rgb-sync');
 
 const gotLock = app.requestSingleInstanceLock();
 
 let cfg = {};
 let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, tray = null, dragTimer = null;
 let lastSize = { w: 480, h: 240 };
+let lastRgbHex = null;
+let rgbRecoveryTimer = null;
+let rgbRecoveryRunning = false;
 
 const iconPath = path.join(__dirname, 'icon.png');
 const preloadPath = path.join(__dirname, 'preload.js');
@@ -219,7 +222,9 @@ ipcMain.handle('np:rgb:test', async (e, hex) => {
 });
 ipcMain.handle('np:rgb:apply', async (e, hex) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
-  return applyG203Color(hex);
+  const result = await applyG203Color(hex);
+  if (result.ok) lastRgbHex = String(hex);
+  return result;
 });
 ipcMain.handle('np:rgb:settings', e => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return false;
@@ -304,6 +309,33 @@ function buildTray() {
   tray.on('double-click', openSettings);
 }
 
+/* ---------- Recuperación RGB al reanudar Windows ---------- */
+async function recoverRgbAfterResume() {
+  if (rgbRecoveryRunning || !lastRgbHex) return;
+  rgbRecoveryRunning = true;
+  try {
+    // Windows tarda un momento en reactivar USB y Dynamic Lighting después de suspensión.
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    let result;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      result = await recoverG203Color(lastRgbHex);
+      if (result.ok) break;
+      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+    if (!result?.ok) console.warn('[RGB] No se pudo recuperar la iluminación tras reanudar:', result?.error);
+    else console.info('[RGB] Iluminación recuperada tras reanudar Windows.');
+  } catch (error) {
+    console.warn('[RGB] Error recuperando iluminación tras reanudar:', error);
+  } finally {
+    rgbRecoveryRunning = false;
+  }
+}
+
+function scheduleRgbRecovery() {
+  clearTimeout(rgbRecoveryTimer);
+  rgbRecoveryTimer = setTimeout(recoverRgbAfterResume, 1200);
+}
+
 /* ---------- Arranque ---------- */
 if (!gotLock) {
   app.quit();
@@ -317,6 +349,10 @@ if (!gotLock) {
   app.whenReady().then(() => {
     load();
     buildTray();
+    // Reintenta también al desbloquear la sesión: algunos equipos reanudan
+    // USB/Dynamic Lighting unos instantes después del evento resume.
+    powerMonitor.on('resume', scheduleRgbRecovery);
+    powerMonitor.on('unlock-screen', scheduleRgbRecovery);
     if (cfg.url) createOverlay(); else openLink();
     if (process.argv.includes('--rgb-test')) openRgbTest();
   });
