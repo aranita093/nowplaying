@@ -27,6 +27,12 @@ function getRgbCompatibility() {
   };
 }
 
+function powershellEncodedArgs(script, includeLogo = false) {
+  // -EncodedCommand evita que el quoting de Windows/Electron altere $, _, comillas o barras.
+  const encoded = Buffer.from(String(script), 'utf16le').toString('base64');
+  return [...(includeLogo ? ['-NoLogo'] : []), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded];
+}
+
 function run(command, args) {
   return new Promise((resolve, reject) => {
     execFile(command, args, {
@@ -69,7 +75,7 @@ async function discoverRegistryTarget() {
     "if ($matches.Count -ne 1) { throw \"Se esperaba una entrada Dynamic Lighting para el G203 y se encontraron $($matches.Count).\" }",
     "$matches[0] | ConvertTo-Json -Compress"
   ].join('\n');
-  const output = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script]);
+  const output = await run('powershell.exe', powershellEncodedArgs(script));
   const result = JSON.parse(output.trim());
   if (!result || !result.key) throw new Error('No se pudo localizar la entrada de Dynamic Lighting del G203.');
   return {
@@ -133,7 +139,7 @@ function stopRegistryWriter(error) {
 function ensureRegistryWriter() {
   if (registryWriter && !registryWriter.killed) return registryWriter;
   const script = String.raw`$ErrorActionPreference = 'Stop'; while ($null -ne ($line = [Console]::In.ReadLine())) { try { $req = ConvertFrom-Json -InputObject $line; $key = [string]$req.key; $value = [uint32]$req.value; Set-ItemProperty -LiteralPath $key -Name Color -Value $value; Set-ItemProperty -LiteralPath $key -Name Color2 -Value $value; [Console]::Out.WriteLine(('OK|' + $req.id)) } catch { [Console]::Out.WriteLine(('ERR|' + $req.id + '|' + $_.Exception.Message)) } }`;
-  const proc = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+  const proc = spawn('powershell.exe', powershellEncodedArgs(script, true), {
     windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']
   });
   registryWriter = proc;
