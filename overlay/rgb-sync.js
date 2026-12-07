@@ -55,9 +55,10 @@ async function discoverRegistryTarget() {
   const script = [
     "$ErrorActionPreference = 'Stop'",
     "$root = 'HKCU:\\Software\\Microsoft\\Lighting\\Devices'",
-    "$physicalDevices = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^USB\\\\VID_046D&PID_C092\\\\' })",
-    "$lampDevices = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^USB\\\\VID_046D&PID_C092&LAMPARRAY\\\\' })",
-    "$vhfDevices = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like 'HID\\HID_DEVICE_SYSTEM_VHF\\*' })",
+    "$allDevices = @(Get-PnpDevice -PresentOnly)",
+    "$physicalDevices = @($allDevices | Where-Object { $_.InstanceId -match '^USB\\\\VID_046D&PID_C092\\\\' })",
+    "$lampDevices = @($allDevices | Where-Object { $_.InstanceId -match '^USB\\\\VID_046D&PID_C092&LAMPARRAY\\\\' })",
+    "$vhfDevices = @($allDevices | Where-Object { $_.InstanceId -like 'HID\\HID_DEVICE_SYSTEM_VHF\\*' })",
     "$matches = @()",
     "foreach ($lamp in $lampDevices) {",
     "  $lampParent = (Get-PnpDeviceProperty -InstanceId $lamp.InstanceId -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data",
