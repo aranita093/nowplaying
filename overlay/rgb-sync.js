@@ -235,5 +235,3 @@ function shutdownRgb() {
 }
 
 module.exports = { getRgbCompatibility, getG203Status, applyG203Color, shutdownRgb };
-
-[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]

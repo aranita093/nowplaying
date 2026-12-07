@@ -13,5 +13,3 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   rgbSetColor: hex => ipcRenderer.invoke('np:rgb:apply', String(hex || '')),
   rgbOpenSettings: () => ipcRenderer.invoke('np:rgb:settings')
 });
-
-[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]

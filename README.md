@@ -28,5 +28,3 @@ npm run dist
 ```
 
 La prueba de RGB se puede abrir desde el menú de la bandeja: **RGB Sync — prueba de color**.
-
-[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]

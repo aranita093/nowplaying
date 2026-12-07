@@ -267,5 +267,3 @@ if (!gotLock) {
     if (process.argv.includes('--rgb-test')) openRgbTest();
   });
 }
-
-[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
