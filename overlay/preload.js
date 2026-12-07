@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   saveLink: url => ipcRenderer.invoke('np:savelink', String(url || '')),
   spotifyLogin: url => ipcRenderer.invoke('np:spotify:login', String(url || '')),
   applySettings: url => ipcRenderer.invoke('np:apply', String(url || '')),
+  onSettings: callback => {
+    if (typeof callback === 'function') ipcRenderer.on('np:settings', (_event, url) => callback(String(url || '')));
+  },
   rgbGetStatus: () => ipcRenderer.invoke('np:rgb:list'),
   rgbTestColor: hex => ipcRenderer.invoke('np:rgb:test', String(hex || '')),
   rgbSetColor: hex => ipcRenderer.invoke('np:rgb:apply', String(hex || '')),
