@@ -104,6 +104,20 @@ body{padding:20px;overflow:hidden}
 .win-blk{animation:chIn .42s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:var(--wd,0s)}
 @keyframes chOut{to{opacity:0;transform:translateY(-14px)}}
 @keyframes chIn{from{opacity:0;transform:translateY(14px)}}
+/* transiciones adicionales */
+.info.tx-out-fade .t,.info.tx-out-fade .a,.info.tx-out-fade .prog,.info.tx-out-fade .nx{animation:txFadeOut .18s ease forwards}
+.info.tx-in-fade .t,.info.tx-in-fade .a,.info.tx-in-fade .prog,.info.tx-in-fade .nx{animation:txFadeIn .42s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 45ms)}
+@keyframes txFadeOut{to{opacity:0;filter:blur(3px)}}
+@keyframes txFadeIn{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:blur(0)}}
+.info.tx-out-slide{animation:txSlideOut .2s cubic-bezier(.4,0,1,1) forwards}
+.info.tx-in-slide{animation:txSlideIn .48s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes txSlideOut{to{opacity:0;transform:translateX(-24px)}}
+@keyframes txSlideIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+.info.tx-out-zoom{animation:txZoomOut .2s ease-in forwards}
+.info.tx-in-zoom{animation:txZoomIn .5s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes txZoomOut{to{opacity:0;transform:scale(.92)}}
+@keyframes txZoomIn{from{opacity:0;transform:scale(1.045)}to{opacity:1;transform:scale(1)}}
+
 
 /* easter egg */
 .ib{display:none;position:absolute;top:13px;right:16px;width:50px;height:18px;z-index:2;overflow:visible;--ibc:color-mix(in srgb,var(--fg) 80%,var(--accent));filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
@@ -172,56 +186,61 @@ body.app #stage:hover .ctl{opacity:1;transform:none;pointer-events:auto}
 #stage[data-theme=glass]{--cf:#fff;--cbg:rgba(70,70,85,.55);--cstroke:rgba(255,255,255,.35)}
 .ctl.err button{box-shadow:0 0 0 2px #ff453a}
 
-/* ---------- Panel de ajustes ---------- */
+/* ---------- Panel de ajustes: dark-first ---------- */
 #setup{display:none}
-body.setup{background:#f5f5f7;color:#1d1d1f;overflow:auto;padding:0}
+body.setup{background:#090b0f;color:#f4f5f7;overflow:auto;padding:0;color-scheme:dark}
 body.setup #setup{display:block}
-.wrap{max-width:720px;margin:0 auto;padding:40px 20px 80px}
-h1{font-size:32px;font-weight:700;letter-spacing:-.02em}
-.lead{color:#6e6e73;font-size:16px;margin-top:6px;line-height:1.45}
-.panel{background:#fff;border-radius:20px;padding:22px;margin-top:20px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.panel h2{font-size:19px;font-weight:600;letter-spacing:-.01em;margin-bottom:12px}
-.panel p,.panel li{font-size:14.5px;line-height:1.5;color:#3a3a3c}
-.panel ol{padding-left:20px;display:grid;gap:6px}
-.panel a{color:#0071e3;text-decoration:none}
+.wrap{max-width:760px;margin:0 auto;padding:42px 22px 84px}
+h1{font-size:34px;font-weight:750;letter-spacing:-.035em;color:#f7f8fa}
+.lead{color:#9ba3ae;font-size:15px;margin-top:7px;line-height:1.55;max-width:620px}
+.panel{background:linear-gradient(145deg,#171b22,#12151b);border:1px solid #252b35;border-radius:22px;padding:24px;margin-top:18px;box-shadow:0 14px 38px rgba(0,0,0,.22)}
+.panel h2{font-size:18px;font-weight:650;letter-spacing:-.015em;margin-bottom:13px;color:#f5f7fa}
+.panel p,.panel li{font-size:14px;line-height:1.55;color:#b7bec8}
+.panel ol{padding-left:20px;display:grid;gap:7px}
+.panel a{color:#78aaff;text-decoration:none}
+.panel a:hover{color:#a7c7ff;text-decoration:underline}
 code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
-.box{display:flex;gap:8px;margin-top:12px}
-input[type=text]{flex:1;min-width:0;padding:11px 13px;border-radius:12px;border:1px solid #d2d2d7;font:inherit;font-size:14px;background:#fafafa;color:#1d1d1f}
-input[type=text]:focus,select:focus{outline:2px solid #0071e3;outline-offset:1px}
-button{font:inherit;font-size:14px;font-weight:600;padding:11px 16px;border:0;border-radius:12px;background:#0071e3;color:#fff;cursor:pointer}
-button:hover{background:#0077ed}
-button.sec{background:#e8e8ed;color:#1d1d1f}
-button.sec:hover{background:#dcdce1}
-.status{margin-top:10px;font-size:13.5px;color:#6e6e73}
-.status.ok{color:#1f8a3b;font-weight:600}
-.status.err{color:#d70015}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
-.grid label{display:grid;gap:6px;font-size:13px;font-weight:500;color:#6e6e73}
-select{padding:10px 12px;border-radius:12px;border:1px solid #d2d2d7;font:inherit;font-size:14px;background:#fafafa;color:#1d1d1f}
-input[type=color]{width:100%;height:40px;border:1px solid #d2d2d7;border-radius:12px;background:#fafafa;padding:3px}
-input[type=range]{width:100%;accent-color:#0071e3}
-.checks{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;margin-top:16px}
-.checks label{display:flex;align-items:center;gap:9px;font-size:14px;color:#1d1d1f}
-.checks input{width:18px;height:18px;accent-color:#0071e3}
-#preview{margin-top:16px;border-radius:16px;padding:28px;overflow:auto;min-height:170px;
-  background:conic-gradient(#d9d9de 25%,#e9e9ed 0 50%,#d9d9de 0 75%,#e9e9ed 0) 0 0/20px 20px}
-.step{display:flex;gap:14px;padding:14px 0;border-top:1px solid #efeff4}
+.box{display:flex;gap:9px;margin-top:12px;align-items:center}
+input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid #343c49;font:inherit;font-size:14px;background:#0d1117;color:#f2f4f7}
+input[type=text]:focus,select:focus{outline:2px solid #1ed760;outline-offset:2px}
+button{font:inherit;font-size:14px;font-weight:600;padding:11px 16px;border:1px solid #343c49;border-radius:12px;background:#252b35;color:#f4f6f8;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}
+button:hover{background:#303846;border-color:#465163}
+button:active{transform:scale(.98)}
+button.sec{background:#202630;color:#e6eaf0}
+button.sec:hover{background:#2b3441}
+button.spotify-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;background:#1ed760;border-color:#1ed760;color:#07130b;font-weight:750;padding:12px 18px;box-shadow:0 5px 18px rgba(30,215,96,.14)}
+button.spotify-btn:hover{background:#35e875;border-color:#35e875}
+button.spotify-btn:disabled{opacity:.38;cursor:not-allowed}
+button.spotify-btn svg{width:22px;height:22px;fill:currentColor;flex:none}
+.status{margin-top:10px;font-size:13.5px;color:#9ba3ae}
+.status.ok{color:#65df91;font-weight:600}
+.status.err{color:#ff7b83}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px 18px}
+.grid label{display:grid;gap:7px;font-size:13px;font-weight:550;color:#aeb7c3}
+select{padding:11px 12px;border-radius:12px;border:1px solid #343c49;font:inherit;font-size:14px;background:#0d1117;color:#f2f4f7}
+input[type=color]{width:100%;height:42px;border:1px solid #343c49;border-radius:12px;background:#0d1117;padding:3px}
+input[type=range]{width:100%;accent-color:#1ed760}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:11px 18px;margin-top:17px}
+.checks label{display:flex;align-items:center;gap:9px;font-size:13.5px;color:#d5dae1}
+.checks input{width:17px;height:17px;accent-color:#1ed760}
+#preview{margin-top:17px;border:1px solid #29313c;border-radius:17px;padding:28px;overflow:auto;min-height:170px;background:conic-gradient(#202630 25%,#171c24 0 50%,#202630 0 75%,#171c24 0) 0 0/20px 20px}
+.step{display:flex;gap:14px;padding:14px 0;border-top:1px solid #292f39}
 .step:first-of-type{border-top:0}
-.step .num{flex:none;width:28px;height:28px;border-radius:50%;background:#e8e8ed;color:#1d1d1f;font-size:14px;font-weight:700;display:grid;place-items:center;transition:background .2s}
-.step.done .num{background:#1f8a3b;color:transparent;position:relative}
+.step .num{flex:none;width:28px;height:28px;border-radius:50%;background:#28313d;color:#e8edf4;font-size:14px;font-weight:700;display:grid;place-items:center;transition:background .2s}
+.step.done .num{background:#1f9e52;color:transparent;position:relative}
 .step.done .num::after{content:"✓";color:#fff;position:absolute}
 .step .sb{flex:1;min-width:0}
-.step .sb>b{font-size:15.5px}
+.step .sb>b{font-size:15px;color:#f0f3f7}
 .step .sb p{margin-top:3px}
-#adv>summary{cursor:pointer;font-size:14px;font-weight:600;color:#0071e3;list-style:none;padding:2px 0}
+#adv>summary{cursor:pointer;font-size:14px;font-weight:650;color:#8db5ff;list-style:none;padding:3px 0}
 #adv>summary::-webkit-details-marker{display:none}
 #adv[open]>summary.only{display:none}
-.hint{margin-top:6px;font-size:13px;color:#6e6e73;min-height:18px}
-.hint.ok{color:#1f8a3b}
-.hint.err{color:#d70015}
+.hint{margin-top:6px;font-size:13px;color:#a2aab5;min-height:18px}
+.hint.ok{color:#65df91}
+.hint.err{color:#ff7b83}
 button:disabled{opacity:.4;cursor:not-allowed}
-.warn{background:#fff4e5;color:#8a4b00;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none;line-height:1.45}
-@media (max-width:560px){.grid,.checks{grid-template-columns:1fr}}
+.warn{background:#352716;color:#f4c27c;border:1px solid #5a4022;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none;line-height:1.45}
+@media (max-width:560px){.grid,.checks{grid-template-columns:1fr}.wrap{padding:28px 16px 60px}.panel{padding:19px}}
 @media (prefers-reduced-motion:reduce){.card,.pop,.mq.run>span{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -242,7 +261,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
       <h2>1. Conectar Spotify</h2>
       <div id="quick" style="display:none">
         <p>Tocá el botón, aceptá en Spotify y listo. No hace falta copiar nada.</p>
-        <div class="box"><button id="connectQuick">Conectar con Spotify</button></div>
+        <div class="box"><button class="spotify-btn" id="connectQuick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0Zm5.49 17.31a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.07-10.56-1.13a.75.75 0 1 1-.33-1.46c4.58-1.05 8.52-.6 11.67 1.31.36.22.48.68.25 1.03Zm1.47-3.27a.94.94 0 0 1-1.29.31c-3.22-1.98-8.13-2.55-11.94-1.4a.94.94 0 1 1-.55-1.8c4.35-1.32 9.77-.68 13.48 1.6.44.27.58.85.3 1.29Zm.13-3.4C15.22 8.3 8.86 8.12 5.2 9.27a1.13 1.13 0 1 1-.68-2.15c4.2-1.27 11.2-1.02 15.7 1.65a1.13 1.13 0 0 1-1.13 1.87Z"/></svg><span>Conectar con Spotify</span></button></div>
       </div>
       <details id="adv" open>
         <summary id="advSum">Pasos para conectar</summary>
@@ -262,7 +281,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
           <p>Está en la pantalla de tu app, arriba. Copialo y tocá "Pegar".</p>
           <div class="box"><input type="text" id="cid" placeholder="Client ID (32 letras y números)" autocomplete="off" spellcheck="false"><button class="sec" id="pasteCid">Pegar</button></div>
           <div class="hint" id="cidHint"></div>
-          <div class="box"><button id="connect" disabled>Conectar con Spotify</button></div>
+          <div class="box"><button class="spotify-btn" id="connect" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0Zm5.49 17.31a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.07-10.56-1.13a.75.75 0 1 1-.33-1.46c4.58-1.05 8.52-.6 11.67 1.31.36.22.48.68.25 1.03Zm1.47-3.27a.94.94 0 0 1-1.29.31c-3.22-1.98-8.13-2.55-11.94-1.4a.94.94 0 1 1-.55-1.8c4.35-1.32 9.77-.68 13.48 1.6.44.27.58.85.3 1.29Zm.13-3.4C15.22 8.3 8.86 8.12 5.2 9.27a1.13 1.13 0 1 1-.68-2.15c4.2-1.27 11.2-1.02 15.7 1.65a1.13 1.13 0 0 1-1.13 1.87Z"/></svg><span>Conectar con Spotify</span></button></div>
         </div></div>
       </details>
       <div class="status" id="status"></div>
@@ -289,7 +308,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
       <h3 style="font-size:15px;font-weight:600;margin:18px 0 4px">Calidad visual</h3>
       <p style="font-size:13px;color:#6e6e73;margin-bottom:10px">Más efectos se ven mejor pero gastan más CPU. En una PC básica dejá "Equilibrado"; en una más potente podés subirlo.</p>
       <div class="grid">
-        <label>Estilo de transición<select id="c-tx"><option value="wave">Ola (las letras se levantan de derecha a izquierda)</option><option value="classic">Clásica</option></select></label>
+        <label>Estilo de transición<select id="c-tx"><option value="wave">Ola · letras en secuencia</option><option value="classic">Clásica · entrada escalonada</option><option value="fade">Fundido · suave</option><option value="slide">Deslizamiento · lateral</option><option value="zoom">Zoom · profundidad</option></select></label>
         <label>Preajuste<select id="c-preset"><option value="save">Ahorro (PC muy básica)</option><option value="bal">Equilibrado</option><option value="max">Máxima calidad (PC potente)</option><option value="custom">Personalizado</option></select></label>
       </div>
       <div class="checks">
@@ -358,7 +377,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
   if (['dark','light','glass'].includes(q.get('theme'))) cfg.theme = q.get('theme');
   if (['card','compact','bar'].includes(q.get('layout'))) cfg.layout = q.get('layout');
   if (['square','round'].includes(q.get('cover'))) cfg.cover = q.get('cover');
-  if (['wave','classic'].includes(q.get('tx'))) cfg.tx = q.get('tx');
+  if (['wave','classic','fade','slide','zoom'].includes(q.get('tx'))) cfg.tx = q.get('tx');
   if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(q.get('accent') || '')) cfg.accent = q.get('accent');
   const sc = parseFloat(q.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
   ['progress','time','art','hide','logo','auto','next','blur','smooth','trans','egg'].forEach(bool);
@@ -720,7 +739,21 @@ button:disabled{opacity:.4;cursor:not-allowed}
     setArt(t);
     cw.classList.remove('cin'); void cw.offsetWidth; cw.classList.add('cin');
     if (cfg.tx === 'wave') { waveTrack(t, info); return; }
-    // los textos viejos salen, y los nuevos entran escalonados
+    if (['fade','slide','zoom'].includes(cfg.tx)) {
+      const tx = cfg.tx;
+      info.classList.remove('anim','out','tx-out-fade','tx-in-fade','tx-out-slide','tx-in-slide','tx-out-zoom','tx-in-zoom');
+      info.classList.add('tx-out-' + tx);
+      swapTimer = setTimeout(() => {
+        setText(t);
+        const fill = $('#fill');
+        fill.style.width = '0%'; lastW = '';
+        info.classList.remove('tx-out-' + tx); void info.offsetWidth;
+        info.classList.add('tx-in-' + tx);
+        setTimeout(() => info.classList.remove('tx-in-' + tx), 720);
+      }, 210);
+      return;
+    }
+    // clásica: los textos viejos salen y los nuevos entran escalonados
     info.classList.remove('anim');
     info.classList.add('out');
     swapTimer = setTimeout(() => {
