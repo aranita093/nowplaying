@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   dragStart: () => ipcRenderer.send('np:dragstart'),
   dragEnd: () => ipcRenderer.send('np:dragend'),
   needLink: msg => ipcRenderer.send('np:needlink', String(msg || '')),
-  saveLink: url => ipcRenderer.invoke('np:savelink', String(url || ''))
+  saveLink: url => ipcRenderer.invoke('np:savelink', String(url || '')),
+  applySettings: url => ipcRenderer.invoke('np:apply', String(url || ''))
 });

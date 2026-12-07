@@ -1,12 +1,11 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><title>Conectar</title>
+<html lang="es"><head><meta charset="utf-8"><title>Dirección de la página</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
 *{box-sizing:border-box;margin:0}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;background:#f5f5f7;color:#1d1d1f;padding:28px}
 h1{font-size:22px;font-weight:700;letter-spacing:-.02em}
 p{font-size:14px;line-height:1.5;color:#3a3a3c;margin-top:10px}
-ol{padding-left:20px;margin-top:10px;font-size:14px;line-height:1.55;color:#3a3a3c}
 input{width:100%;margin-top:16px;padding:11px 13px;border-radius:12px;border:1px solid #d2d2d7;font:inherit;font-size:14px;background:#fff}
 input:focus{outline:2px solid #0071e3;outline-offset:1px}
 button{margin-top:12px;font:inherit;font-size:14px;font-weight:600;padding:11px 20px;border:0;border-radius:12px;background:#0071e3;color:#fff;cursor:pointer}
@@ -15,21 +14,17 @@ button:hover{background:#0077ed}
 .err{color:#d70015}.ok{color:#1f8a3b;font-weight:600}
 </style></head>
 <body>
-<h1>Conectar el overlay</h1>
-<ol>
-  <li>Abrí tu página de Now Playing con <b>#ajustes</b> al final y conectá Spotify.</li>
-  <li>Copiá el link que se genera abajo, en el paso 3.</li>
-  <li>Pegalo acá.</li>
-</ol>
+<h1>Dirección de tu página</h1>
+<p>Pegá la dirección donde subiste <b>nowplaying.html</b> (por ejemplo https://usuario.github.io/repo/nowplaying.html). Después se abren los ajustes, donde conectás Spotify y personalizás todo.</p>
 <input id="u" type="text" placeholder="https://..." autocomplete="off" spellcheck="false">
-<button id="go">Guardar y conectar</button>
+<button id="go">Guardar</button>
 <div id="msg"></div>
 <script>
 const $ = s => document.querySelector(s);
 async function go() {
   const m = $('#msg'); m.className = ''; m.textContent = '';
   const r = await window.nowplayingApp.saveLink($('#u').value);
-  if (r.ok) { m.className = 'ok'; m.textContent = 'Listo, ya está conectado.'; }
+  if (r.ok) { m.className = 'ok'; m.textContent = 'Listo.'; }
   else { m.className = 'err'; m.textContent = r.error; }
 }
 $('#go').onclick = go;

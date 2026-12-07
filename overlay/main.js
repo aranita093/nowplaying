@@ -1,11 +1,11 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
 const gotLock = app.requestSingleInstanceLock();
 
 let cfg = {};
-let win = null, linkWin = null, tray = null, dragTimer = null;
+let win = null, linkWin = null, settingsWin = null, tray = null, dragTimer = null;
 let lastSize = { w: 480, h: 240 };
 
 const iconPath = path.join(__dirname, 'icon.png');
@@ -89,6 +89,21 @@ function openLink() {
   linkWin.on('closed', () => { linkWin = null; });
 }
 
+function openSettings() {
+  if (!cfg.url) { openLink(); return; }
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
+  settingsWin = new BrowserWindow({
+    width: 860, height: 900, autoHideMenuBar: true,
+    title: 'Now Playing - ajustes', icon: iconPath,
+    webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  const u = new URL(cfg.url);
+  u.searchParams.delete('app');
+  u.hash = 'ajustes';
+  settingsWin.loadURL(u.toString());
+  settingsWin.on('closed', () => { settingsWin = null; });
+}
+
 /* ---------- IPC ---------- */
 ipcMain.on('np:size', (e, w, h) => {
   if (!fromOverlay(e)) return;
@@ -124,22 +139,33 @@ ipcMain.on('np:dragend', e => {
   cfg.x = x; cfg.y = y; save();
 });
 
-ipcMain.on('np:needlink', e => { if (fromOverlay(e)) openLink(); });
+ipcMain.on('np:needlink', e => { if (fromOverlay(e)) openSettings(); });
 
 ipcMain.handle('np:savelink', async (e, raw) => {
   if (!linkWin || linkWin.isDestroyed() || e.sender !== linkWin.webContents) return { ok: false, error: 'No permitido.' };
   let u;
-  try { u = new URL(String(raw).trim()); } catch (err) { return { ok: false, error: 'Eso no parece un link.' }; }
-  if (u.protocol !== 'https:') return { ok: false, error: 'El link tiene que empezar con https://' };
-  if (!u.searchParams.get('cid') || !u.searchParams.get('rt')) {
-    return { ok: false, error: 'Ese link no trae la sesión de Spotify. Conectá en la página de ajustes y copiá el link que se genera abajo.' };
-  }
+  try { u = new URL(String(raw).trim()); } catch (err) { return { ok: false, error: 'Eso no parece una dirección.' }; }
+  if (u.protocol !== 'https:') return { ok: false, error: 'La dirección tiene que empezar con https://' };
   u.searchParams.delete('app'); u.hash = '';
   cfg.url = u.toString(); save();
-  await session.defaultSession.clearStorageData();
   setTimeout(() => { if (linkWin && !linkWin.isDestroyed()) linkWin.close(); }, 600);
-  createOverlay();
+  if (win && !win.isDestroyed()) win.loadURL(overlayUrl()); else createOverlay();
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.close();
+  openSettings();
   return { ok: true };
+});
+
+// los ajustes de la página se aplican solos al overlay
+ipcMain.handle('np:apply', async (e, raw) => {
+  if (!settingsWin || settingsWin.isDestroyed() || e.sender !== settingsWin.webContents) return false;
+  try {
+    const u = new URL(String(raw)), base = new URL(cfg.url);
+    if (u.origin !== base.origin || u.pathname !== base.pathname) return false;
+    u.searchParams.delete('app'); u.hash = '';
+    cfg.url = u.toString(); save();
+    if (win && !win.isDestroyed()) win.loadURL(overlayUrl()); else createOverlay();
+    return true;
+  } catch (err) { return false; }
 });
 
 /* ---------- Bandeja ---------- */
@@ -148,6 +174,7 @@ function buildTray() {
   tray.setToolTip('Now Playing');
   const toggle = () => { if (win) { if (win.isVisible()) win.hide(); else win.showInactive(); } };
   tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Ajustes…', click: openSettings },
     { label: 'Mostrar / ocultar overlay', click: toggle },
     {
       label: 'Bloquear (los clics pasan de largo)', type: 'checkbox', checked: !!cfg.locked,
@@ -161,7 +188,7 @@ function buildTray() {
         win.setPosition(p.x, p.y); cfg.x = p.x; cfg.y = p.y; save();
       }
     },
-    { label: 'Cambiar link de Spotify…', click: openLink },
+    { label: 'Cambiar la dirección de la página…', click: openLink },
     {
       label: 'Iniciar con Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: m => app.setLoginItemSettings({ openAtLogin: m.checked })
@@ -170,6 +197,7 @@ function buildTray() {
     { label: 'Salir', click: () => app.quit() }
   ]));
   tray.on('click', toggle);
+  tray.on('double-click', openSettings);
 }
 
 /* ---------- Arranque ---------- */
@@ -177,7 +205,7 @@ if (!gotLock) {
   app.quit();
 } else {
   app.setAppUserModelId('com.elpibearanita.nowplaying');
-  app.on('second-instance', () => { if (win && !win.isDestroyed()) win.showInactive(); else openLink(); });
+  app.on('second-instance', () => { if (win && !win.isDestroyed()) win.showInactive(); else openSettings(); });
   app.on('window-all-closed', () => { /* sigue vivo en la bandeja */ });
   app.whenReady().then(() => {
     load();
