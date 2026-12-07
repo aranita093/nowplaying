@@ -1,11 +1,12 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { getRgbCompatibility, getG203Status, applyG203Color, shutdownRgb } = require('./rgb-sync');
 
 const gotLock = app.requestSingleInstanceLock();
 
 let cfg = {};
-let win = null, linkWin = null, settingsWin = null, tray = null, dragTimer = null;
+let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, tray = null, dragTimer = null;
 let lastSize = { w: 480, h: 240 };
 
 const iconPath = path.join(__dirname, 'icon.png');
@@ -90,6 +91,18 @@ function openLink() {
   linkWin.on('closed', () => { linkWin = null; });
 }
 
+function openRgbTest() {
+  if (rgbTestWin && !rgbTestWin.isDestroyed()) { rgbTestWin.show(); rgbTestWin.focus(); return; }
+  rgbTestWin = new BrowserWindow({
+    width: 470, height: 440, resizable: false, autoHideMenuBar: true,
+    title: 'Now Playing — RGB Sync', icon: iconPath, show: false,
+    webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  rgbTestWin.loadFile(path.join(__dirname, 'rgb-test.html'));
+  rgbTestWin.once('ready-to-show', () => { if (rgbTestWin && !rgbTestWin.isDestroyed()) { rgbTestWin.show(); rgbTestWin.focus(); } });
+  rgbTestWin.on('closed', () => { rgbTestWin = null; });
+}
+
 function openSettings() {
   if (!cfg.url) { openLink(); return; }
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
@@ -142,6 +155,24 @@ ipcMain.on('np:dragend', e => {
 
 ipcMain.on('np:needlink', e => { if (fromOverlay(e)) openSettings(); });
 
+ipcMain.handle('np:rgb:list', async e => {
+  if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
+  return getG203Status();
+});
+ipcMain.handle('np:rgb:test', async (e, hex) => {
+  if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
+  return applyG203Color(hex);
+});
+ipcMain.handle('np:rgb:apply', async (e, hex) => {
+  if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
+  return applyG203Color(hex);
+});
+ipcMain.handle('np:rgb:settings', e => {
+  if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return false;
+  shell.openExternal('ms-settings:personalization-dynamiclighting').catch(() => {});
+  return true;
+});
+
 ipcMain.handle('np:savelink', async (e, raw) => {
   if (!linkWin || linkWin.isDestroyed() || e.sender !== linkWin.webContents) return { ok: false, error: 'No permitido.' };
   let u;
@@ -175,6 +206,20 @@ function buildTray() {
   tray.setToolTip('Now Playing');
   const toggle = () => { if (win) { if (win.isVisible()) win.hide(); else win.showInactive(); } };
   tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'RGB Sync — prueba de color', click: openRgbTest },
+    {
+      label: 'RGB Sync — diagnóstico',
+      click: async () => {
+        const status = getRgbCompatibility();
+        const result = await dialog.showMessageBox({
+          type: 'warning', title: 'Now Playing — RGB Sync',
+          message: 'RGB Sync usa los valores locales de Windows Dynamic Lighting para controlar el G203, sin depender de que Now Playing esté en primer plano.',
+          detail: 'Windows ' + status.release + ' (build ' + status.build + ')\n\n' + status.reason + '\n\nLa prueba de color está disponible desde el menú RGB Sync — prueba de color.',
+          buttons: ['Abrir configuración de iluminación', 'Cerrar'], defaultId: 1, cancelId: 1
+        });
+        if (result.response === 0) shell.openExternal('ms-settings:personalization-dynamiclighting').catch(() => {});
+      }
+    },
     { label: 'Ajustes…', click: openSettings },
     { label: 'Mostrar / ocultar overlay', click: toggle },
     {
@@ -212,11 +257,15 @@ if (!gotLock) {
   app.setAppUserModelId('com.elpibearanita.nowplaying');
   app.on('second-instance', () => { if (win && !win.isDestroyed()) win.showInactive(); else openSettings(); });
   app.on('window-all-closed', () => { /* sigue vivo en la bandeja */ });
+  app.on('before-quit', shutdownRgb);
   load();
   if (cfg.nogpu) app.disableHardwareAcceleration();
   app.whenReady().then(() => {
     load();
     buildTray();
     if (cfg.url) createOverlay(); else openLink();
+    if (process.argv.includes('--rgb-test')) openRgbTest();
   });
 }
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]

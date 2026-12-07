@@ -1,0 +1,239 @@
+const os = require('os');
+const { execFile, spawn } = require('child_process');
+
+const TARGET_VENDOR_ID = 1133;
+const TARGET_PRODUCT_ID = 49298; // Logitech G203 LIGHTSYNC: 0xC092
+const REGISTRY_ROOT = 'HKCU\\Software\\Microsoft\\Lighting\\Devices';
+const REGISTRY_PS_ROOT = 'HKCU:\\Software\\Microsoft\\Lighting\\Devices';
+
+let cachedTarget = null;
+let targetLookup = null;
+let writeQueue = Promise.resolve();
+let registryWriter = null;
+let writerSequence = 0;
+const writerPending = new Map();
+
+function getRgbCompatibility() {
+  const release = os.release();
+  const match = release.match(/^(\d+)\.(\d+)\.(\d+)/);
+  const build = match ? Number(match[3]) : 0;
+  return {
+    release, build,
+    foregroundApi: build >= 17763,
+    ambientApi: build >= 23466,
+    readyForStreamSync: true,
+    method: 'Windows Dynamic Lighting registry',
+    reason: 'Control RGB mediante las preferencias locales de Dynamic Lighting, sin abrir una sesión LampArray.'
+  };
+}
+
+function run(command, args) {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 20000,
+      maxBuffer: 1024 * 1024
+    }, (error, stdout, stderr) => {
+      if (error) {
+        error.message += stderr ? '\n' + stderr : '';
+        reject(error);
+      } else resolve(stdout || '');
+    });
+  });
+}
+
+// Detecta el G203 por VID/PID y relaciona su interfaz LampArray con el HID virtual
+// que Windows usa como clave de Dynamic Lighting. No guarda IDs de esta PC.
+async function discoverRegistryTarget() {
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "$root = 'HKCU:\\Software\\Microsoft\\Lighting\\Devices'",
+    "$physicalDevices = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^USB\\\\VID_046D&PID_C092\\\\' })",
+    "$lampDevices = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^USB\\\\VID_046D&PID_C092&LAMPARRAY\\\\' })",
+    "$vhfDevices = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like 'HID\\HID_DEVICE_SYSTEM_VHF\\*' })",
+    "$matches = @()",
+    "foreach ($lamp in $lampDevices) {",
+    "  $lampParent = (Get-PnpDeviceProperty -InstanceId $lamp.InstanceId -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data",
+    "  $physical = $physicalDevices | Where-Object { $_.InstanceId -eq $lampParent } | Select-Object -First 1",
+    "  if (-not $physical) { continue }",
+    "  $serial = ($physical.InstanceId -split '\\\\')[-1]",
+    "  foreach ($vhf in $vhfDevices) {",
+    "    $vhfParent = (Get-PnpDeviceProperty -InstanceId $vhf.InstanceId -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data",
+    "    if (-not $vhfParent -or $vhfParent.IndexOf($serial, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }",
+    "    $fragment = $vhf.InstanceId.Replace('\\', '#')",
+    "    $entry = Get-ChildItem -LiteralPath $root | Where-Object { $_.PSChildName.StartsWith($fragment, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1",
+    "    if ($entry) { $matches += [pscustomobject]@{ key = $entry.PSChildName; name = $physical.FriendlyName } }",
+    "  }",
+    "}",
+    "if ($matches.Count -ne 1) { throw \"Se esperaba una entrada Dynamic Lighting para el G203 y se encontraron $($matches.Count).\" }",
+    "$matches[0] | ConvertTo-Json -Compress"
+  ].join('\n');
+  const output = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script]);
+  const result = JSON.parse(output.trim());
+  if (!result || !result.key) throw new Error('No se pudo localizar la entrada de Dynamic Lighting del G203.');
+  return {
+    key: REGISTRY_ROOT + '\\' + result.key,
+    psKey: REGISTRY_PS_ROOT + '\\' + result.key,
+    name: result.name || 'Logitech G203 LIGHTSYNC'
+  };
+}
+
+async function getRegistryTarget() {
+  if (cachedTarget) return cachedTarget;
+  if (!targetLookup) {
+    targetLookup = discoverRegistryTarget();
+    try {
+      cachedTarget = await targetLookup;
+    } finally {
+      targetLookup = null;
+    }
+  } else {
+    await targetLookup;
+  }
+  if (!cachedTarget) throw new Error('No se pudo localizar el Logitech G203.');
+  return cachedTarget;
+}
+
+async function readValues(key) {
+  const output = await run('reg.exe', ['query', key]);
+  const values = {};
+  for (const name of ['Color', 'Color2']) {
+    const line = output.split(/\r?\n/).find(row => new RegExp('\\b' + name + '\\s+REG_DWORD\\s+0x([0-9a-f]+)', 'i').test(row));
+    if (!line) throw new Error('No se pudo leer el valor ' + name + ' del Registro.');
+    const found = line.match(/REG_DWORD\s+0x([0-9a-f]+)/i);
+    values[name] = parseInt(found[1], 16) >>> 0;
+  }
+  return values;
+}
+
+function cssHexToWindowsDword(hex) {
+  const value = String(hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(value)) return null;
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  // Windows Dynamic Lighting usa BGR: CSS rojo #FF0000 -> DWORD 0xFF0000FF.
+  // CSS azul #0000FF -> DWORD 0xFFFF0000.
+  return (0xFF000000 | (b << 16) | (g << 8) | r) >>> 0;
+}
+
+function stopRegistryWriter(error) {
+  if (!registryWriter) return;
+  const proc = registryWriter;
+  registryWriter = null;
+  for (const [id, pending] of writerPending) {
+    clearTimeout(pending.timer);
+    pending.reject(error || new Error('El controlador del Registro se cerró.'));
+    writerPending.delete(id);
+  }
+  try { proc.kill(); } catch (e) {}
+}
+
+function ensureRegistryWriter() {
+  if (registryWriter && !registryWriter.killed) return registryWriter;
+  const script = String.raw`$ErrorActionPreference = 'Stop'; while ($null -ne ($line = [Console]::In.ReadLine())) { try { $req = ConvertFrom-Json -InputObject $line; $key = [string]$req.key; $value = [uint32]$req.value; Set-ItemProperty -LiteralPath $key -Name Color -Value $value; Set-ItemProperty -LiteralPath $key -Name Color2 -Value $value; [Console]::Out.WriteLine(('OK|' + $req.id)) } catch { [Console]::Out.WriteLine(('ERR|' + $req.id + '|' + $_.Exception.Message)) } }`;
+  const proc = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+    windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']
+  });
+  registryWriter = proc;
+  let output = '';
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', chunk => {
+    output += chunk;
+    let index;
+    while ((index = output.indexOf('\n')) >= 0) {
+      const line = output.slice(0, index).trim();
+      output = output.slice(index + 1);
+      if (!line) continue;
+      const parts = line.split('|');
+      const pending = writerPending.get(parts[1]);
+      if (!pending) continue;
+      clearTimeout(pending.timer);
+      writerPending.delete(parts[1]);
+      if (parts[0] === 'OK') pending.resolve();
+      else pending.reject(new Error(parts.slice(2).join('|') || 'Error escribiendo el Registro.'));
+    }
+  });
+  proc.on('error', error => stopRegistryWriter(error));
+  proc.on('close', code => {
+    if (registryWriter === proc) stopRegistryWriter(new Error('El controlador del Registro terminó (' + code + ').'));
+  });
+  return proc;
+}
+
+function writeColor(key, dword) {
+  // Un único PowerShell persistente evita iniciar un proceso por cada color del efecto policial.
+  writeQueue = writeQueue.catch(() => {}).then(() => new Promise((resolve, reject) => {
+    const proc = ensureRegistryWriter();
+    const id = String(++writerSequence);
+    const timer = setTimeout(() => {
+      writerPending.delete(id);
+      reject(new Error('Windows tardó demasiado en aplicar el color.'));
+    }, 7000);
+    writerPending.set(id, { resolve, reject, timer });
+    proc.stdin.write(JSON.stringify({ id, key, value: dword >>> 0 }) + '\n', error => {
+      if (!error) return;
+      clearTimeout(timer);
+      writerPending.delete(id);
+      reject(error);
+    });
+  }));
+  return writeQueue;
+}
+
+async function getG203Status() {
+  try {
+    const target = await getRegistryTarget();
+    const values = await readValues(target.key);
+    return {
+      ok: true,
+      method: 'Windows Dynamic Lighting (Registro)',
+      device: {
+        name: target.name,
+        vendorId: TARGET_VENDOR_ID,
+        productId: TARGET_PRODUCT_ID,
+        connected: true,
+        available: true
+      },
+      registry: { found: true, color: values.Color, color2: values.Color2 },
+      compatibility: getRgbCompatibility()
+    };
+  } catch (error) {
+    cachedTarget = null;
+    return { ok: false, error: error?.message || String(error), compatibility: getRgbCompatibility() };
+  }
+}
+
+async function applyG203Color(hex) {
+  const dword = cssHexToWindowsDword(hex);
+  if (dword === null) return { ok: false, error: 'Color hexadecimal inválido.' };
+  try {
+    const target = await getRegistryTarget();
+    await writeColor(target.psKey, dword);
+    return {
+      ok: true,
+      method: 'registry',
+      device: target.name,
+      color: '#' + String(hex).replace(/^#/, '').toUpperCase(),
+      storedDword: '0x' + dword.toString(16).padStart(8, '0').toUpperCase()
+    };
+  } catch (error) {
+    cachedTarget = null;
+    return { ok: false, error: error?.message || String(error) };
+  }
+}
+
+// No se abre ni se reserva LampArray. Los colores quedan como última preferencia de Windows.
+function shutdownRgb() {
+  cachedTarget = null;
+  if (registryWriter) {
+    const proc = registryWriter;
+    registryWriter = null;
+    try { proc.stdin.end(); } catch (e) { try { proc.kill(); } catch (err) {} }
+  }
+}
+
+module.exports = { getRgbCompatibility, getG203Status, applyG203Color, shutdownRgb };
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]

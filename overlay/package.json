@@ -15,9 +15,29 @@
   "build": {
     "appId": "com.elpibearanita.nowplaying",
     "productName": "NowPlayingOverlay",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "preload.js", "link.html", "icon.png"],
-    "win": { "target": ["nsis", "portable"], "icon": "icon.png" },
-    "nsis": { "oneClick": true, "perMachine": false }
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "link.html",
+      "icon.png",
+      "rgb-sync.js",
+      "rgb-test.html"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
   }
 }
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
