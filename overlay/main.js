@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const { getRgbCompatibility, getG203Status, applyG203Color, shutdownRgb } = require('./rgb-sync');
 
 const gotLock = app.requestSingleInstanceLock();
@@ -28,6 +29,39 @@ function overlayUrl() {
   u.searchParams.set('app', '1');
   u.hash = '';
   return u.toString();
+}
+
+// Spotify OAuth returns to this loopback address after authentication in the system browser.
+const SPOTIFY_REDIRECT = 'http://127.0.0.1:43821/callback';
+let spotifyAuthPending = false;
+function waitForSpotifyCallback(authUrl) {
+  return new Promise((resolve, reject) => {
+    if (spotifyAuthPending) return reject(new Error('Ya hay un inicio de sesión de Spotify en curso.'));
+    spotifyAuthPending = true;
+    let settled = false;
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      spotifyAuthPending = false;
+      clearTimeout(timeout);
+      try { server.close(); } catch (e) {}
+      if (err) reject(err); else resolve(value);
+    };
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url, SPOTIFY_REDIRECT);
+      if (url.pathname !== '/callback') { res.writeHead(404); res.end('Not found'); return; }
+      const result = { code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error') };
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('<!doctype html><html><head><meta charset="utf-8"><title>NowPlaying</title></head><body style="font:16px system-ui;text-align:center;padding:48px"><h2>Spotify conectado</h2><p>Volvé a NowPlaying. Ya podés cerrar esta pestaña.</p></body></html>');
+      finish(null, result);
+    });
+    const timeout = setTimeout(() => finish(new Error('Se agotó el tiempo para iniciar sesión.')), 5 * 60 * 1000);
+    server.on('error', err => finish(new Error('No se pudo iniciar el retorno de Spotify: ' + err.message)));
+    server.listen(43821, '127.0.0.1', async () => {
+      try { await shell.openExternal(authUrl); }
+      catch (err) { finish(new Error('No se pudo abrir el navegador predeterminado: ' + err.message)); }
+    });
+  });
 }
 
 function defaultPos(w) {
@@ -158,6 +192,20 @@ ipcMain.on('np:dragend', e => {
 });
 
 ipcMain.on('np:needlink', e => { if (fromOverlay(e)) openSettings(); });
+
+ipcMain.handle('np:spotify:login', async (e, raw) => {
+  const allowed = (win && !win.isDestroyed() && e.sender === win.webContents) ||
+    (settingsWin && !settingsWin.isDestroyed() && e.sender === settingsWin.webContents);
+  if (!allowed) return { ok: false, error: 'Solicitud no permitida.' };
+  try {
+    const u = new URL(String(raw));
+    if (u.origin !== 'https://accounts.spotify.com' || u.pathname !== '/authorize' || u.searchParams.get('redirect_uri') !== SPOTIFY_REDIRECT) {
+      return { ok: false, error: 'La dirección de inicio de sesión no es válida.' };
+    }
+    const result = await waitForSpotifyCallback(u.toString());
+    return { ok: true, ...result };
+  } catch (err) { return { ok: false, error: err.message || 'No se pudo iniciar sesión.' }; }
+});
 
 ipcMain.handle('np:rgb:list', async e => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
