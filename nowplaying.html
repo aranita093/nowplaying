@@ -366,7 +366,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
   const TOKEN = 'https://accounts.spotify.com/api/token';
   const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
-  const REDIRECT = window.nowplayingApp?.spotifyLogin ? 'http://127.0.0.1:43821/callback' : location.origin + location.pathname;
+  const PAGE_URL = location.origin + location.pathname;
+  const REDIRECT = window.nowplayingApp?.spotifyLogin ? 'http://127.0.0.1:43821/callback' : PAGE_URL;
   // Opcional: si ponés acá el Client ID de TU app de Spotify, la gente conecta con un solo botón.
   // (Spotify, en modo desarrollo, deja usar una app a hasta 5 usuarios que agregues a mano en el Dashboard.)
   const SHARED_CID = 'e4308567253f49c9911df7548a5bd134';
@@ -917,7 +918,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     for (const k of Object.keys(DEF)) if (cfg[k] !== DEF[k]) p.push(k + '=' + encodeURIComponent(cfg[k]));
     if (withSession && g('sp_cid')) p.push('cid=' + encodeURIComponent(g('sp_cid')));
     if (withSession && g('sp_rt')) p.push('rt=' + encodeURIComponent(g('sp_rt')));
-    return REDIRECT + (p.length ? '?' + p.join('&') : '');
+    return PAGE_URL + (p.length ? '?' + p.join('&') : '');
   }
   function buildURL() { $('#url').value = makeURL(true); }
 
