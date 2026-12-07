@@ -56,6 +56,7 @@ function createOverlay() {
     }
   });
 
+  win.webContents.setFrameRate(30);
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
 
@@ -190,6 +191,10 @@ function buildTray() {
     },
     { label: 'Cambiar la dirección de la página…', click: openLink },
     {
+      label: 'Modo compatibilidad (sin aceleración GPU, reinicia)', type: 'checkbox', checked: !!cfg.nogpu,
+      click: m => { cfg.nogpu = m.checked; save(); app.relaunch(); app.exit(0); }
+    },
+    {
       label: 'Iniciar con Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: m => app.setLoginItemSettings({ openAtLogin: m.checked })
     },
@@ -207,6 +212,8 @@ if (!gotLock) {
   app.setAppUserModelId('com.elpibearanita.nowplaying');
   app.on('second-instance', () => { if (win && !win.isDestroyed()) win.showInactive(); else openSettings(); });
   app.on('window-all-closed', () => { /* sigue vivo en la bandeja */ });
+  load();
+  if (cfg.nogpu) app.disableHardwareAcceleration();
   app.whenReady().then(() => {
     load();
     buildTray();
