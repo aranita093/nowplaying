@@ -38,7 +38,7 @@ function run(command, args) {
     execFile(command, args, {
       encoding: 'utf8',
       windowsHide: true,
-      timeout: 20000,
+      timeout: 45000,
       maxBuffer: 1024 * 1024
     }, (error, stdout, stderr) => {
       if (error) {
