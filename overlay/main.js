@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const { getRgbCompatibility, getG203Status, applyG203Color, recoverG203Color, shutdownRgb } = require('./rgb-sync');
+const { autoUpdater } = require('electron-updater');
 
 const gotLock = app.requestSingleInstanceLock();
 
@@ -282,6 +283,75 @@ function configureSystemAudioCapture() {
   });
 }
 
+/* ---------- Actualizaciones ---------- */
+let updateCheckRunning = false;
+const RELEASES_URL = 'https://github.com/aranita093/nowplaying/releases/latest';
+
+function isPortableBuild() {
+  return !!process.env.PORTABLE_EXECUTABLE_FILE;
+}
+
+async function checkForAppUpdates(manual = false) {
+  if (!app.isPackaged) {
+    if (manual) dialog.showMessageBox({ type: 'info', title: 'Actualizaciones', message: 'El actualizador se activa en la versión instalada de NowPlaying.' });
+    return;
+  }
+  if (isPortableBuild()) {
+    if (manual) {
+      const choice = await dialog.showMessageBox({
+        type: 'info',
+        title: 'Actualizaciones de NowPlaying',
+        message: 'Estás usando la versión Portable.',
+        detail: 'La versión Portable no puede reemplazar su propio EXE mientras está abierta. Se abrirá la página oficial para descargar la versión nueva y reemplazar el archivo.',
+        buttons: ['Abrir descargas', 'Ahora no'], defaultId: 0, cancelId: 1
+      });
+      if (choice.response === 0) shell.openExternal(RELEASES_URL).catch(() => {});
+    }
+    return;
+  }
+  if (updateCheckRunning) return;
+  updateCheckRunning = true;
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (error) {
+    console.warn('[Updater] No se pudo comprobar si hay actualizaciones:', error);
+    if (manual) dialog.showMessageBox({ type: 'warning', title: 'Actualizaciones', message: 'No se pudo comprobar si hay actualizaciones.', detail: error.message });
+  } finally {
+    updateCheckRunning = false;
+  }
+}
+
+function configureAutoUpdater() {
+  if (!app.isPackaged || isPortableBuild()) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.on('checking-for-update', () => console.info('[Updater] Buscando actualizaciones…'));
+  autoUpdater.on('update-available', info => {
+    console.info('[Updater] Nueva versión disponible:', info.version);
+    dialog.showMessageBox({
+      type: 'info',
+      title: 'Actualización disponible',
+      message: 'NowPlaying ' + info.version + ' está disponible.',
+      detail: 'Se está descargando en segundo plano. Podés seguir usando la aplicación.',
+      buttons: ['Entendido']
+    });
+  });
+  autoUpdater.on('update-not-available', () => console.info('[Updater] Ya tenés la última versión.'));
+  autoUpdater.on('download-progress', progress => console.info('[Updater] Descarga:', Math.round(progress.percent) + '%'));
+  autoUpdater.on('update-downloaded', async info => {
+    const choice = await dialog.showMessageBox({
+      type: 'info',
+      title: 'NowPlaying está actualizado',
+      message: 'La versión ' + info.version + ' ya se descargó.',
+      detail: 'Reiniciá la aplicación para completar la actualización. Tus ajustes y la conexión de Spotify se conservan.',
+      buttons: ['Reiniciar ahora', 'Más tarde'], defaultId: 0, cancelId: 1
+    });
+    if (choice.response === 0) autoUpdater.quitAndInstall();
+  });
+  autoUpdater.on('error', error => console.warn('[Updater] Error:', error));
+}
+
 /* ---------- Bandeja ---------- */
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }));
@@ -302,6 +372,7 @@ function buildTray() {
         if (result.response === 0) shell.openExternal('ms-settings:personalization-dynamiclighting').catch(() => {});
       }
     },
+    { label: 'Buscar actualizaciones…', click: () => checkForAppUpdates(true) },
     { label: 'Ajustes…', click: openSettings },
     { label: 'Mostrar / ocultar overlay', click: toggle },
     {
@@ -372,6 +443,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     load();
     configureSystemAudioCapture();
+    configureAutoUpdater();
     buildTray();
     // Reintenta también al desbloquear la sesión: algunos equipos reanudan
     // USB/Dynamic Lighting unos instantes después del evento resume.
@@ -379,5 +451,7 @@ if (!gotLock) {
     powerMonitor.on('unlock-screen', scheduleRgbRecovery);
     if (cfg.url) createOverlay(); else openLink();
     if (process.argv.includes('--rgb-test')) openRgbTest();
+    // Espera a que la ventana y la bandeja estén listas antes de consultar GitHub.
+    if (app.isPackaged && !isPortableBuild()) setTimeout(() => checkForAppUpdates(false), 12000);
   });
 }
