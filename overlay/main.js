@@ -408,13 +408,14 @@ async function recoverRgbAfterResume() {
   if (rgbRecoveryRunning || !lastRgbHex) return;
   rgbRecoveryRunning = true;
   try {
-    // Windows tarda un momento en reactivar USB y Dynamic Lighting después de suspensión.
-    await new Promise(resolve => setTimeout(resolve, 2500));
+    // Reintenta pronto y durante más tiempo: en equipos lentos Windows puede tardar
+    // varios segundos en reconstruir PnP/Dynamic Lighting después de suspensión.
+    await new Promise(resolve => setTimeout(resolve, 700));
     let result;
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    for (let attempt = 1; attempt <= 9; attempt++) {
       result = await recoverG203Color(lastRgbHex);
       if (result.ok) break;
-      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 2000));
+      if (attempt < 9) await new Promise(resolve => setTimeout(resolve, 1500));
     }
     if (!result?.ok) console.warn('[RGB] No se pudo recuperar la iluminación tras reanudar:', result?.error);
     else console.info('[RGB] Iluminación recuperada tras reanudar Windows.');
