@@ -382,17 +382,14 @@ function configureAutoUpdater() {
     console.info('[Updater] Descarga:', percent + '%');
     showUpdaterProgress(percent, 'Descargando actualización…');
   });
-  autoUpdater.on('update-downloaded', async info => {
-    showUpdaterProgress(100, 'Descarga completa. Preparando la instalación…');
-    closeUpdaterProgress();
-    const choice = await dialog.showMessageBox({
-      type: 'info',
-      title: 'NowPlaying está actualizado',
-      message: 'La versión ' + info.version + ' ya se descargó.',
-      detail: 'Reiniciá la aplicación para completar la actualización. Tus ajustes y la conexión de Spotify se conservan.',
-      buttons: ['Reiniciar ahora', 'Más tarde'], defaultId: 0, cancelId: 1
-    });
-    if (choice.response === 0) autoUpdater.quitAndInstall();
+  autoUpdater.on('update-downloaded', info => {
+    console.info('[Updater] Actualización descargada:', info.version, 'Instalando y reiniciando automáticamente…');
+    showUpdaterProgress(100, 'Descarga completa. Instalando y reiniciando NowPlaying…');
+    // Dejamos un instante para que se alcance a mostrar el estado final antes de cerrar.
+    setTimeout(() => {
+      closeUpdaterProgress();
+      autoUpdater.quitAndInstall(false, true);
+    }, 1200);
   });
   autoUpdater.on('error', error => {
     closeUpdaterProgress();
