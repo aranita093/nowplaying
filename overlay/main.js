@@ -2,7 +2,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dia
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { getRgbCompatibility, getG203Status, applyG203Color, recoverG203Color, shutdownRgb } = require('./rgb-sync');
+const { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb } = require('./rgb-sync');
 const { autoUpdater } = require('electron-updater');
 
 const gotLock = app.requestSingleInstanceLock();
@@ -13,6 +13,9 @@ let lastSize = { w: 480, h: 240 };
 let lastRgbHex = null;
 let rgbRecoveryTimer = null;
 let rgbRecoveryRunning = false;
+let rgbConnectionTimer = null;
+let rgbConnectionCheckRunning = false;
+let rgbDeviceConnected = null;
 
 const iconPath = path.join(__dirname, 'icon.png');
 const preloadPath = path.join(__dirname, 'preload.js');
@@ -501,6 +504,39 @@ function scheduleRgbRecovery() {
   rgbRecoveryTimer = setTimeout(recoverRgbAfterResume, 1200);
 }
 
+async function checkRgbUsbConnection() {
+  if (rgbConnectionCheckRunning || !lastRgbHex) return;
+  rgbConnectionCheckRunning = true;
+  try {
+    const status = await refreshG203Connection();
+    if (!status.connected) {
+      if (rgbDeviceConnected !== false) console.info('[RGB] G203 desconectado; esperando reconexión.');
+      rgbDeviceConnected = false;
+      return;
+    }
+    if (rgbDeviceConnected !== true) {
+      rgbDeviceConnected = true;
+      console.info('[RGB] G203 detectado nuevamente; restaurando el último color.');
+      const result = await recoverG203Color(lastRgbHex);
+      if (!result.ok) {
+        console.warn('[RGB] No se pudo restaurar el color tras reconectar:', result.error);
+        rgbDeviceConnected = false;
+      }
+    }
+  } catch (error) {
+    console.warn('[RGB] Error comprobando la conexión USB:', error);
+  } finally {
+    rgbConnectionCheckRunning = false;
+  }
+}
+
+function startRgbConnectionMonitor() {
+  if (rgbConnectionTimer) clearInterval(rgbConnectionTimer);
+  // Sondeo liviano y espaciado: evita consultas constantes en equipos de bajo consumo.
+  rgbConnectionTimer = setInterval(checkRgbUsbConnection, 20000);
+  if (rgbConnectionTimer.unref) rgbConnectionTimer.unref();
+}
+
 /* ---------- Arranque ---------- */
 if (!gotLock) {
   app.quit();
@@ -520,6 +556,7 @@ if (!gotLock) {
     // USB/Dynamic Lighting unos instantes después del evento resume.
     powerMonitor.on('resume', scheduleRgbRecovery);
     powerMonitor.on('unlock-screen', scheduleRgbRecovery);
+    startRgbConnectionMonitor();
     if (cfg.url) createOverlay(); else openLink();
     if (process.argv.includes('--rgb-test')) openRgbTest();
     // Espera a que la ventana y la bandeja estén listas antes de consultar GitHub.
