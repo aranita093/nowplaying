@@ -55,6 +55,7 @@ body{padding:20px;overflow:hidden}
 .prog{margin-top:12px}
 .bar{height:4px;border-radius:4px;background:var(--track);overflow:hidden}
 .bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent);transition:background-color .6s}
+.card.smooth .bar i{transition:width .3s linear,background-color .6s}
 .times{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;font-weight:500;color:var(--sub);font-variant-numeric:tabular-nums}
 .sp{position:absolute;top:15px;right:17px;width:17px;height:17px;color:var(--fg);opacity:.5}
 
@@ -90,6 +91,9 @@ body{padding:20px;overflow:hidden}
 @keyframes ghostOut{to{opacity:0;transform:scale(1.08)}}
 .gbg{animation:fadeOut .8s ease forwards;will-change:opacity}
 @keyframes fadeOut{to{opacity:0}}
+.card.notrans .info.anim .t,.card.notrans .info.anim .a,.card.notrans .info.anim .prog,.card.notrans .info.anim .nx{animation:none}
+.card.notrans .cw.cin{animation:none}
+.card.notrans .info.out .t,.card.notrans .info.out .a,.card.notrans .info.out .prog,.card.notrans .info.out .nx{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.info.anim .t,.info.anim .a,.info.anim .prog,.info.anim .nx{animation:none!important}.gcover,.gbg{display:none}}
 
 /* próxima canción */
@@ -224,6 +228,16 @@ input[type=range]{width:100%;accent-color:#0071e3}
         <label><input type="checkbox" id="c-auto">Color según la portada</label>
         <label><input type="checkbox" id="c-next">Mostrar la próxima canción</label>
       </div>
+      <h3 style="font-size:15px;font-weight:600;margin:18px 0 4px">Calidad visual</h3>
+      <p style="font-size:13px;color:#6e6e73;margin-bottom:10px">Más efectos se ven mejor pero gastan más CPU. En una PC básica dejá "Equilibrado"; en una más potente podés subirlo.</p>
+      <div class="grid">
+        <label>Preajuste<select id="c-preset"><option value="save">Ahorro (PC muy básica)</option><option value="bal">Equilibrado</option><option value="max">Máxima calidad (PC potente)</option><option value="custom">Personalizado</option></select></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-trans">Animaciones al cambiar de canción</label>
+        <label><input type="checkbox" id="c-smooth">Barra y texto en movimiento fluido</label>
+        <label><input type="checkbox" id="c-blur">Fondo desenfocado en vivo (más nítido, gasta más)</label>
+      </div>
       <div id="preview"></div>
     </div>
 
@@ -273,7 +287,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
   const q = new URLSearchParams(location.search);
 
   /* ---------- Configuración (por URL) ---------- */
-  const DEF = { theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1, auto:1, next:0 };
+  const DEF = { theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1, auto:1, next:0, blur:0, smooth:0, trans:1 };
   const cfg = { ...DEF };
   const bool = k => { if (q.has(k)) cfg[k] = q.get(k) === '1' ? 1 : 0; };
   if (['dark','light','glass'].includes(q.get('theme'))) cfg.theme = q.get('theme');
@@ -281,7 +295,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
   if (['square','round'].includes(q.get('cover'))) cfg.cover = q.get('cover');
   if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(q.get('accent') || '')) cfg.accent = q.get('accent');
   const sc = parseFloat(q.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
-  ['progress','time','art','hide','logo','auto','next'].forEach(bool);
+  ['progress','time','art','hide','logo','auto','next','blur','smooth','trans'].forEach(bool);
   if (cfg.accent && !q.has('auto')) cfg.auto = 0;
   if (q.get('cid')) s('sp_cid', q.get('cid'));
   if (q.get('rt') && !g('sp_rt')) s('sp_rt', q.get('rt'));
@@ -297,10 +311,13 @@ input[type=range]{width:100%;accent-color:#0071e3}
     c.classList.toggle('noart', !cfg.art);
     c.classList.toggle('nologo', !cfg.logo);
     c.classList.toggle('nonext', !cfg.next);
+    c.classList.toggle('smooth', !!cfg.smooth);
+    c.classList.toggle('notrans', !cfg.trans);
     $('#stage').dataset.theme = cfg.theme;
     setAccent();
     shownNext = null;
     shownId = null;
+    if (cur && cur.img) bakeBg(cur.img, cfg.theme);
   }
 
   /* ---------- Auth (PKCE, sin secretos) ---------- */
@@ -449,6 +466,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
     const bg = $('#card').querySelector('.bgart');
     bakeFor = url;
     if (!url) { bg.style.backgroundImage = 'none'; return; }
+    if (cfg.blur) { bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; return; }
     const im = new Image();
     im.crossOrigin = 'anonymous';
     const fallback = () => { if (bakeFor !== url) return; bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; };
@@ -487,7 +505,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
   function changeTrack(t, animate) {
     clearTimeout(swapTimer);
     const card = $('#card'), info = card.querySelector('.info'), cw = card.querySelector('.cw');
-    if (!animate) { setArt(t); setText(t); return; }
+    if (!animate || !cfg.trans) { setArt(t); setText(t); return; }
     // la portada y el fondo viejos se desvanecen encima de los nuevos
     ghost(card.querySelector('.cover'), 'gcover', false);
     ghost(card.querySelector('.bgart'), 'gbg', true);
@@ -535,7 +553,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
         const dur = dist / 40 + 2.5;
         el.style.setProperty('--dur', dur + 's');
         // a ~20 pasos por segundo (2 px por paso): a esta velocidad no se nota y se dibujan menos cuadros que a 60
-        el.firstChild.style.animationTimingFunction = 'steps(' + Math.max(1, Math.round(dur * 0.86 * 20)) + ')';
+        if (!cfg.smooth) el.firstChild.style.animationTimingFunction = 'steps(' + Math.max(1, Math.round(dur * 0.86 * 20)) + ')';
         el.classList.add('run');
       }
     });
@@ -651,12 +669,20 @@ input[type=range]{width:100%;accent-color:#0071e3}
     }, 600);
   }
 
-  function readControls() {
+  const PRESETS = { save:[0,0,0], bal:[0,0,1], max:[1,1,1] }; // blur, smooth, trans
+  function readControls(ev) {
+    if (ev && ev.target && ev.target.id === 'c-preset' && PRESETS[ev.target.value]) {
+      const [b, sm, tr] = PRESETS[ev.target.value];
+      $('#c-blur').checked = !!b; $('#c-smooth').checked = !!sm; $('#c-trans').checked = !!tr;
+    }
     cfg.theme = $('#c-theme').value; cfg.layout = $('#c-layout').value; cfg.cover = $('#c-cover').value;
     cfg.scale = parseFloat($('#c-scale').value);
-    for (const k of ['progress','time','art','logo','hide','auto','next']) cfg[k] = $('#c-' + k).checked ? 1 : 0;
+    for (const k of ['progress','time','art','logo','hide','auto','next','blur','smooth','trans']) cfg[k] = $('#c-' + k).checked ? 1 : 0;
     const col = $('#c-accent');
     cfg.accent = col.dataset.touched ? col.value.slice(1) : cfg.accent;
+    const cur3 = [cfg.blur, cfg.smooth, cfg.trans].join();
+    const hit = Object.keys(PRESETS).find(k => PRESETS[k].join() === cur3);
+    $('#c-preset').value = hit || 'custom';
     applyCfg(); paint(); buildURL(); scheduleApply();
   }
 
@@ -678,7 +704,8 @@ input[type=range]{width:100%;accent-color:#0071e3}
     if (msg) setStatus(msg, 'err'); else if (connected) setStatus('Conectado a Spotify.', 'ok');
 
     $('#c-theme').value = cfg.theme; $('#c-layout').value = cfg.layout; $('#c-cover').value = cfg.cover; $('#c-scale').value = cfg.scale;
-    for (const k of ['progress','time','art','logo','hide','auto','next']) $('#c-' + k).checked = !!cfg[k];
+    for (const k of ['progress','time','art','logo','hide','auto','next','blur','smooth','trans']) $('#c-' + k).checked = !!cfg[k];
+    { const cur3 = [cfg.blur, cfg.smooth, cfg.trans].join(); $('#c-preset').value = Object.keys(PRESETS).find(k => PRESETS[k].join() === cur3) || 'custom'; }
     if (cfg.accent) { const c = $('#c-accent'); c.value = '#' + (cfg.accent.length === 3 ? cfg.accent.replace(/./g, m => m + m) : cfg.accent); c.dataset.touched = '1'; }
 
     document.querySelectorAll('#setup select, #setup input[type=checkbox], #setup input[type=range]').forEach(el => el.addEventListener('input', readControls));
@@ -749,7 +776,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
   /* ---------- Arranque ---------- */
   (async () => {
     applyCfg();
-    setInterval(tickBar, 500);
+    (function loop() { tickBar(); setTimeout(loop, cfg.smooth ? 250 : 500); })();
     if (APP) initApp();
     const res = await handleCallback();
     if (res === 'redirect') return;
