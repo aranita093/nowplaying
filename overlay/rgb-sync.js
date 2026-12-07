@@ -231,6 +231,15 @@ async function applyG203Color(hex) {
 }
 
 // No se abre ni se reserva LampArray. Los colores quedan como última preferencia de Windows.
+async function recoverG203Color(hex) {
+  // Tras suspensión, Windows puede conservar la entrada PnP/Registro pero dejar
+  // el controlador persistente en un estado viejo. Redescubrimos el G203 y
+  // recreamos el escritor antes de volver a aplicar el último color conocido.
+  cachedTarget = null;
+  stopRegistryWriter(new Error('Reiniciando el controlador RGB tras reanudar Windows.'));
+  return applyG203Color(hex);
+}
+
 function shutdownRgb() {
   cachedTarget = null;
   if (registryWriter) {
@@ -240,4 +249,4 @@ function shutdownRgb() {
   }
 }
 
-module.exports = { getRgbCompatibility, getG203Status, applyG203Color, shutdownRgb };
+module.exports = { getRgbCompatibility, getG203Status, applyG203Color, recoverG203Color, shutdownRgb };
