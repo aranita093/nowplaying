@@ -532,7 +532,10 @@ input[type=range]{width:100%;accent-color:#0071e3}
         sp.textContent = '';
         sp.append(a, g, b);
         el.style.setProperty('--d', -dist + 'px');
-        el.style.setProperty('--dur', (dist / 40 + 2.5) + 's');
+        const dur = dist / 40 + 2.5;
+        el.style.setProperty('--dur', dur + 's');
+        // a ~20 pasos por segundo (2 px por paso): a esta velocidad no se nota y se dibujan menos cuadros que a 60
+        el.firstChild.style.animationTimingFunction = 'steps(' + Math.max(1, Math.round(dur * 0.86 * 20)) + ')';
         el.classList.add('run');
       }
     });
