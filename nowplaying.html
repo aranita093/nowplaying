@@ -487,9 +487,51 @@ input[type=range]{width:100%;accent-color:#0071e3}
     } else c.style.removeProperty('--accent');
   }
   let autoFor = null;
+  let rgbLastHex = null, rgbPoliceTimer = null, rgbTrackKey = null, rgbPoliceBlue = false;
+  const isPoliceTrack = t => !!t && /^you['’]?\s*re\s+under\s+arrest/i.test(String(t.title || '').trim());
+  function sendRgb(hex) {
+    if (!APP || !api || !api.rgbSetColor || !hex || hex === rgbLastHex) return;
+    rgbLastHex = hex;
+    api.rgbSetColor(hex).then(result => { if (!result || !result.ok) rgbLastHex = null; }).catch(() => { rgbLastHex = null; });
+  }
+  function stopPoliceEffect() {
+    if (rgbPoliceTimer) clearInterval(rgbPoliceTimer);
+    rgbPoliceTimer = null;
+    rgbTrackKey = null;
+  }
+  function syncRgbTrack() {
+    if (!APP) return;
+    if (!cur) { stopPoliceEffect(); return; }
+    const special = isPoliceTrack(cur);
+    const key = String(cur.id) + '|' + String(!!cur.playing) + '|' + String(special);
+    if (key === rgbTrackKey) return;
+    stopPoliceEffect();
+    rgbTrackKey = key;
+    if (special && cur.playing) {
+      rgbPoliceBlue = false;
+      sendRgb('#F01830');
+      rgbPoliceTimer = setInterval(() => {
+        rgbPoliceBlue = !rgbPoliceBlue;
+        sendRgb(rgbPoliceBlue ? '#176BFF' : '#F01830');
+      }, 850);
+    } else if (special) {
+      sendRgb('#F01830');
+    } else if (autoHsl) {
+      sendRgb(hslHex(autoHsl.h, Math.max(autoHsl.s, .68), .50));
+    }
+  }
   function updateAuto(url) {
     autoFor = url;
-    dominant(url).then(v => { if (autoFor === url) { autoHsl = v; setAccent(); } });
+    autoHsl = null;
+    dominant(url).then(v => {
+      if (autoFor === url) {
+        autoHsl = v;
+        setAccent();
+        if (APP && cur && !isPoliceTrack(cur) && autoHsl) {
+          sendRgb(hslHex(autoHsl.h, Math.max(autoHsl.s, .68), .50));
+        }
+      }
+    });
   }
 
   /* ---------- Transición entre canciones ---------- */
@@ -694,7 +736,10 @@ input[type=range]{width:100%;accent-color:#0071e3}
       const b = $('#b-play'), p = !!(cur && cur.playing);
       if (b.dataset.p !== String(p)) { b.dataset.p = String(p); b.innerHTML = p ? PAUSE : PLAY; }
     }
-    if (!cur) return;
+    if (!cur) { syncRgbTrack(); return; }
+    syncRgbTrack();
+    if (isPoliceTrack(cur) && !cur.playing && !rgbLastHex) sendRgb('#F01830');
+    if (!isPoliceTrack(cur) && autoHsl && !rgbLastHex) sendRgb(hslHex(autoHsl.h, Math.max(autoHsl.s, .68), .50));
     card.classList.toggle('playing', cur.playing);
     if (cur.id !== shownId) {
       shownId = cur.id;
