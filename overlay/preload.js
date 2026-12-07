@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   dragEnd: () => ipcRenderer.send('np:dragend'),
   needLink: msg => ipcRenderer.send('np:needlink', String(msg || '')),
   saveLink: url => ipcRenderer.invoke('np:savelink', String(url || '')),
+  spotifyLogin: url => ipcRenderer.invoke('np:spotify:login', String(url || '')),
   applySettings: url => ipcRenderer.invoke('np:apply', String(url || '')),
   rgbGetStatus: () => ipcRenderer.invoke('np:rgb:list'),
   rgbTestColor: hex => ipcRenderer.invoke('np:rgb:test', String(hex || '')),
