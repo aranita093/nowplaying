@@ -35,7 +35,8 @@
     },
     "nsis": {
       "oneClick": true,
-      "perMachine": false
+      "perMachine": false,
+      "artifactName": "${productName}.Setup.${version}.${ext}"
     },
     "publish": [
       {
@@ -44,7 +45,10 @@
         "repo": "nowplaying",
         "releaseType": "release"
       }
-    ]
+    ],
+    "portable": {
+      "artifactName": "${productName}.${version}.${ext}"
+    }
   },
   "dependencies": {
     "electron-updater": "^6.6.2"
