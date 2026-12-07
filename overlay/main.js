@@ -251,7 +251,12 @@ ipcMain.handle('np:apply', async (e, raw) => {
     if (u.origin !== base.origin || u.pathname !== base.pathname) return false;
     u.searchParams.delete('app'); u.hash = '';
     cfg.url = u.toString(); save();
-    if (win && !win.isDestroyed()) win.loadURL(overlayUrl()); else createOverlay();
+    if (win && !win.isDestroyed()) {
+      if (!win.webContents.isLoading()) win.webContents.send('np:settings', cfg.url);
+      else win.webContents.once('did-finish-load', () => {
+        if (win && !win.isDestroyed()) win.webContents.send('np:settings', cfg.url);
+      });
+    } else createOverlay();
     return true;
   } catch (err) { return false; }
 });
