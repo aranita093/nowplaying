@@ -27,6 +27,8 @@ function save() {
 function overlayUrl() {
   const u = new URL(cfg.url);
   u.searchParams.set('app', '1');
+  // Evita que Chromium reutilice el HTML anterior al aplicar ajustes desde la otra ventana.
+  u.searchParams.set('_npv', String(Date.now()));
   u.hash = '';
   return u.toString();
 }
