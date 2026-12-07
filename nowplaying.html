@@ -60,7 +60,8 @@ body{padding:20px;overflow:hidden}
 .title-line{display:flex;align-items:center;gap:7px;min-width:0;margin-right:26px}
 .title-line .t{flex:1;min-width:0;margin-right:0}
 .explicit-badge{display:none;flex:none;align-items:center;justify-content:center;width:17px;height:17px;border-radius:4px;background:rgba(255,255,255,.17);color:var(--fg);font-size:10px;font-weight:800;line-height:1;letter-spacing:-.04em;border:1px solid var(--stroke)}
-.explicit-badge.on{display:inline-flex}\n.t{font-size:19px;font-weight:600;letter-spacing:-.015em;line-height:1.25}
+.explicit-badge.on{display:inline-flex}
+.t{font-size:19px;font-weight:600;letter-spacing:-.015em;line-height:1.25}
 .a{font-size:14px;font-weight:500;color:var(--sub);line-height:1.35;margin-top:1px}
 .card:not(.nologo) .title-line{margin-right:26px}
 .prog{margin-top:12px}
@@ -320,7 +321,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
         <label><input type="checkbox" id="c-logo">Logo de Spotify</label>
         <label><input type="checkbox" id="c-hide">Ocultar cuando está en pausa</label>
         <label><input type="checkbox" id="c-auto">Color según la portada</label>
-        <label><input type="checkbox" id="c-next">Mostrar la próxima canción</label>\n        <label><input type="checkbox" id="c-explicit">Mostrar etiqueta E (Explicit)</label>
+        <label><input type="checkbox" id="c-next">Mostrar la próxima canción</label>
+        <label><input type="checkbox" id="c-explicit">Mostrar etiqueta E (Explicit)</label>
       </div>
       <h3 style="font-size:15px;font-weight:600;margin:18px 0 4px">Calidad visual</h3>
       <p style="font-size:13px;color:#6e6e73;margin-bottom:10px">Más efectos se ven mejor pero gastan más CPU. En una PC básica dejá "Equilibrado"; en una más potente podés subirlo.</p>
@@ -1063,7 +1065,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
       const b = $('#b-play'), p = !!(cur && cur.playing);
       if (b.dataset.p !== String(p)) { b.dataset.p = String(p); b.innerHTML = p ? PAUSE : PLAY; }
     }
-    if (!cur) { syncExplicit(null); syncRgbTrack(); return; }\n    syncExplicit(cur);
+    if (!cur) { syncExplicit(null); syncRgbTrack(); return; }
+    syncExplicit(cur);
     syncRgbTrack();
     if (isPoliceTrack(cur) && !cur.playing && !rgbLastHex) sendRgb('#F01830');
     if (!isPoliceTrack(cur) && autoHsl && !rgbLastHex) sendRgb(hslHex(autoHsl.h, Math.max(autoHsl.s, .68), .50));
