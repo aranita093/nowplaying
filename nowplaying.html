@@ -782,9 +782,12 @@ button:disabled{opacity:.4;cursor:not-allowed}
   let rgbLastHex = null, rgbPoliceTimer = null, rgbTrackKey = null, rgbPoliceBlue = false;
   const isPoliceTrack = t => !!t && /^you['’]?\s*re\s+under\s+arrest/i.test(String(t.title || '').trim());
   function sendRgb(hex) {
-    if (!APP || !api || !api.rgbSetColor || !hex || hex === rgbLastHex) return;
+    if (!APP || !api || !api.rgbSetColor || !hex || hex === rgbLastHex) return Promise.resolve(null);
     rgbLastHex = hex;
-    api.rgbSetColor(hex).then(result => { if (!result || !result.ok) rgbLastHex = null; }).catch(() => { rgbLastHex = null; });
+    return api.rgbSetColor(hex).then(result => {
+      if (!result || !result.ok) rgbLastHex = null;
+      return result;
+    }).catch(() => { rgbLastHex = null; return null; });
   }
   function stopPoliceEffect() {
     if (rgbPoliceTimer) clearInterval(rgbPoliceTimer);
@@ -801,11 +804,22 @@ button:disabled{opacity:.4;cursor:not-allowed}
     rgbTrackKey = key;
     if (special && cur.playing) {
       rgbPoliceBlue = false;
-      sendRgb('#F01830');
-      rgbPoliceTimer = setInterval(() => {
+      // Encadenar cada cambio a la escritura anterior evita acumular una cola
+      // de colores cuando Windows/Electron están ocupados (especialmente en Celeron).
+      const policeTick = () => {
+        if (rgbTrackKey !== key || !cur || !cur.playing || !isPoliceTrack(cur)) return;
         rgbPoliceBlue = !rgbPoliceBlue;
-        sendRgb(rgbPoliceBlue ? '#176BFF' : '#F01830');
-      }, 550);
+        sendRgb(rgbPoliceBlue ? '#176BFF' : '#F01830').finally(() => {
+          if (rgbTrackKey === key && cur && cur.playing && isPoliceTrack(cur)) {
+            rgbPoliceTimer = setTimeout(policeTick, 550);
+          }
+        });
+      };
+      sendRgb('#F01830').finally(() => {
+        if (rgbTrackKey === key && cur && cur.playing && isPoliceTrack(cur)) {
+          rgbPoliceTimer = setTimeout(policeTick, 550);
+        }
+      });
     } else if (special) {
       sendRgb('#F01830');
     } else if (autoHsl) {
