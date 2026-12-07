@@ -27,7 +27,8 @@ body{padding:20px;overflow:hidden}
 .card.show{opacity:1;transform:none}
 .card[data-theme=dark]{--fg:#fff;--base:rgba(28,28,30,.88);--veil:rgba(28,28,30,.50);--stroke:rgba(255,255,255,.16);--sub:rgba(255,255,255,.62);--track:rgba(255,255,255,.22)}
 .card[data-theme=light]{--fg:#1d1d1f;--base:rgba(250,250,252,.88);--veil:rgba(255,255,255,.52);--stroke:rgba(0,0,0,.08);--sub:rgba(0,0,0,.55);--track:rgba(0,0,0,.13)}
-.bgart{position:absolute;inset:-50px;background-size:cover;background-position:center;filter:blur(38px) saturate(1.8);z-index:0}
+.bgart{position:absolute;inset:0;background-size:cover;background-position:center;z-index:0}
+.bgart.live{inset:-50px;filter:blur(38px) saturate(1.8)}
 .card::before{content:"";position:absolute;inset:0;background:var(--veil);z-index:1}
 .cw,.info,.sp{position:relative;z-index:2}
 
@@ -43,7 +44,7 @@ body{padding:20px;overflow:hidden}
 
 .info{flex:1;min-width:0}
 .mq{overflow:hidden;white-space:nowrap}
-.mq>span{display:inline-block}
+.mq>span{display:inline-block;will-change:transform}
 .mq .g{display:inline-block;width:56px}
 .mq.run{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
 .mq.run>span{animation:mq var(--dur,10s) linear infinite}
@@ -53,7 +54,7 @@ body{padding:20px;overflow:hidden}
 .card:not(.nologo) .t{margin-right:26px}
 .prog{margin-top:12px}
 .bar{height:4px;border-radius:4px;background:var(--track);overflow:hidden}
-.bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent);transition:width .3s linear,background-color .6s}
+.bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent);transition:background-color .6s}
 .times{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;font-weight:500;color:var(--sub);font-variant-numeric:tabular-nums}
 .sp{position:absolute;top:15px;right:17px;width:17px;height:17px;color:var(--fg);opacity:.5}
 
@@ -100,7 +101,7 @@ body{padding:20px;overflow:hidden}
 .card[data-theme=glass]{--fg:#fff;--base:rgba(40,40,50,.45);--veil:rgba(10,10,20,.12);--stroke:rgba(255,255,255,.35);--sub:rgba(255,255,255,.80);--track:rgba(255,255,255,.28);
   box-shadow:0 14px 44px rgba(0,0,0,.32),inset 0 1.5px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.14),inset 0 0 0 .5px var(--stroke);
   text-shadow:0 1px 8px rgba(0,0,0,.25)}
-.card[data-theme=glass] .bgart{filter:blur(34px) saturate(2.3) brightness(1.08)}
+.card[data-theme=glass] .bgart.live{filter:blur(34px) saturate(2.3) brightness(1.08)}
 .card[data-theme=glass]::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;
   background:linear-gradient(135deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,.06) 38%,rgba(255,255,255,0) 60%,rgba(255,255,255,.14) 100%)}
 .card[data-theme=glass] .cover{box-shadow:0 10px 28px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.28)}
@@ -441,10 +442,39 @@ input[type=range]{width:100%;accent-color:#0071e3}
 
   /* ---------- Transición entre canciones ---------- */
   let swapTimer = null, lastId = null;
+  /* El desenfoque se calcula UNA vez por canción en un canvas chico y se muestra como imagen fija.
+     Se ve igual que el blur en vivo, pero no obliga a recomponer la ventana transparente en cada cuadro. */
+  let bakeFor = null;
+  function bakeBg(url, theme) {
+    const bg = $('#card').querySelector('.bgart');
+    bakeFor = url;
+    if (!url) { bg.style.backgroundImage = 'none'; return; }
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    const fallback = () => { if (bakeFor !== url) return; bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; };
+    im.onerror = fallback;
+    im.onload = () => {
+      if (bakeFor !== url) return;
+      try {
+        const W = 120, H = 70, c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        const x = c.getContext('2d');
+        const glass = theme === 'glass';
+        x.filter = 'blur(' + (glass ? 5.2 : 5.8) + 'px) saturate(' + (glass ? 2.3 : 1.8) + ')' + (glass ? ' brightness(1.08)' : '');
+        // recorte tipo "cover", con margen extra para que el borde no se aclare por el blur
+        const k = Math.max(W / im.width, H / im.height) * 1.25, w = im.width * k, h = im.height * k;
+        x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+        const data = c.toDataURL('image/jpeg', 0.9);
+        bg.classList.remove('live');
+        bg.style.backgroundImage = 'url("' + data + '")';
+      } catch (e) { fallback(); }
+    };
+    im.src = url;
+  }
   function setArt(t) {
     const card = $('#card'), img = t.img ? 'url("' + t.img + '")' : 'none';
     card.querySelector('.cover').style.backgroundImage = img;
-    card.querySelector('.bgart').style.backgroundImage = img;
+    bakeBg(t.img, card.dataset.theme);
     updateAuto(t.img);
   }
   function setText(t) { fit($('#t'), t.title); fit($('#a'), t.artist); }
@@ -469,7 +499,7 @@ input[type=range]{width:100%;accent-color:#0071e3}
     swapTimer = setTimeout(() => {
       setText(t);
       const fill = $('#fill');
-      fill.style.transition = 'none'; fill.style.width = '0%'; void fill.offsetWidth; fill.style.transition = '';
+      fill.style.width = '0%'; lastW = '';
       info.classList.remove('out'); void info.offsetWidth; info.classList.add('anim');
     }, 100);
   }
@@ -532,13 +562,15 @@ input[type=range]{width:100%;accent-color:#0071e3}
     }
   }
 
+  let lastW = '', lastTc = '', lastTd = '';
   function tickBar() {
     if (!cur) return;
     let p = cur.prog + (cur.playing ? Date.now() - cur.t : 0);
     p = cur.demo ? p % cur.dur : Math.min(p, cur.dur);
-    $('#fill').style.width = (cur.dur ? p / cur.dur * 100 : 0) + '%';
-    $('#tc').textContent = fmt(p);
-    $('#td').textContent = fmt(cur.dur);
+    const w = (cur.dur ? p / cur.dur * 100 : 0).toFixed(1) + '%', tc = fmt(p), td = fmt(cur.dur);
+    if (w !== lastW) { lastW = w; $('#fill').style.width = w; }
+    if (tc !== lastTc) { lastTc = tc; $('#tc').textContent = tc; }
+    if (td !== lastTd) { lastTd = td; $('#td').textContent = td; }
   }
 
   function setTrack(j) {
@@ -702,17 +734,19 @@ input[type=range]{width:100%;accent-color:#0071e3}
     });
     // la ventana se ajusta al tamaño de la tarjeta
     let lw = 0, lh = 0;
-    setInterval(() => {
+    const fitWin = () => {
       const r = $('#stage').getBoundingClientRect();
       const w = Math.ceil(r.right + 48), h = Math.ceil(r.bottom + 48);
       if (w !== lw || h !== lh) { lw = w; lh = h; api.setSize(w, h); }
-    }, 500);
+    };
+    new ResizeObserver(fitWin).observe($('#stage'));
+    fitWin();
   }
 
   /* ---------- Arranque ---------- */
   (async () => {
     applyCfg();
-    setInterval(tickBar, 250);
+    setInterval(tickBar, 500);
     if (APP) initApp();
     const res = await handleCallback();
     if (res === 'redirect') return;
