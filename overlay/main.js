@@ -290,6 +290,7 @@ function configureSystemAudioCapture() {
 
 /* ---------- Actualizaciones ---------- */
 let updateCheckRunning = false;
+let manualUpdateCheck = false;
 const RELEASES_URL = 'https://github.com/aranita093/nowplaying/releases/latest';
 
 function isPortableBuild() {
@@ -314,8 +315,12 @@ async function checkForAppUpdates(manual = false) {
     }
     return;
   }
-  if (updateCheckRunning) return;
+  if (updateCheckRunning) {
+    if (manual) dialog.showMessageBox({ type: 'info', title: 'Actualizaciones', message: 'Ya estoy buscando actualizaciones. Esperá un momento.' });
+    return;
+  }
   updateCheckRunning = true;
+  manualUpdateCheck = !!manual;
   try {
     await autoUpdater.checkForUpdates();
   } catch (error) {
@@ -323,6 +328,7 @@ async function checkForAppUpdates(manual = false) {
     if (manual) dialog.showMessageBox({ type: 'warning', title: 'Actualizaciones', message: 'No se pudo comprobar si hay actualizaciones.', detail: error.message });
   } finally {
     updateCheckRunning = false;
+    manualUpdateCheck = false;
   }
 }
 
@@ -369,7 +375,10 @@ function configureAutoUpdater() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
-  autoUpdater.on('checking-for-update', () => console.info('[Updater] Buscando actualizaciones…'));
+  autoUpdater.on('checking-for-update', () => {
+    console.info('[Updater] Buscando actualizaciones…');
+    if (manualUpdateCheck) showUpdaterProgress(0, 'Buscando actualizaciones…');
+  });
   autoUpdater.on('update-available', info => {
     console.info('[Updater] Nueva versión disponible:', info.version);
     showUpdaterProgress(0, 'Preparando la descarga de la versión ' + info.version + '…');
@@ -381,7 +390,17 @@ function configureAutoUpdater() {
       buttons: ['Entendido']
     });
   });
-  autoUpdater.on('update-not-available', () => console.info('[Updater] Ya tenés la última versión.'));
+  autoUpdater.on('update-not-available', () => {
+    console.info('[Updater] Ya tenés la última versión.');
+    closeUpdaterProgress();
+    if (manualUpdateCheck) dialog.showMessageBox({
+      type: 'info',
+      title: 'NowPlaying está actualizado',
+      message: 'Ya tenés la última versión de NowPlaying.',
+      detail: 'No hace falta descargar ni instalar nada.',
+      buttons: ['Genial']
+    });
+  });
   autoUpdater.on('download-progress', progress => {
     const percent = Math.round(progress.percent);
     console.info('[Updater] Descarga:', percent + '%');
