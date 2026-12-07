@@ -1,0 +1,23 @@
+{
+  "name": "nowplaying-overlay",
+  "version": "1.0.0",
+  "description": "Overlay de Now Playing para Spotify",
+  "author": "El pibe aranita",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.elpibearanita.nowplaying",
+    "productName": "NowPlayingOverlay",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "preload.js", "link.html", "icon.png"],
+    "win": { "target": ["nsis", "portable"], "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false }
+  }
+}

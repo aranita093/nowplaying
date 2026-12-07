@@ -1,0 +1,10 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('nowplayingApp', {
+  setSize: (w, h) => ipcRenderer.send('np:size', w, h),
+  setIgnore: b => ipcRenderer.send('np:ignore', !!b),
+  dragStart: () => ipcRenderer.send('np:dragstart'),
+  dragEnd: () => ipcRenderer.send('np:dragend'),
+  needLink: msg => ipcRenderer.send('np:needlink', String(msg || '')),
+  saveLink: url => ipcRenderer.invoke('np:savelink', String(url || ''))
+});
