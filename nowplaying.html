@@ -205,6 +205,21 @@ input[type=range]{width:100%;accent-color:#0071e3}
 .checks input{width:18px;height:18px;accent-color:#0071e3}
 #preview{margin-top:16px;border-radius:16px;padding:28px;overflow:auto;min-height:170px;
   background:conic-gradient(#d9d9de 25%,#e9e9ed 0 50%,#d9d9de 0 75%,#e9e9ed 0) 0 0/20px 20px}
+.step{display:flex;gap:14px;padding:14px 0;border-top:1px solid #efeff4}
+.step:first-of-type{border-top:0}
+.step .num{flex:none;width:28px;height:28px;border-radius:50%;background:#e8e8ed;color:#1d1d1f;font-size:14px;font-weight:700;display:grid;place-items:center;transition:background .2s}
+.step.done .num{background:#1f8a3b;color:transparent;position:relative}
+.step.done .num::after{content:"✓";color:#fff;position:absolute}
+.step .sb{flex:1;min-width:0}
+.step .sb>b{font-size:15.5px}
+.step .sb p{margin-top:3px}
+#adv>summary{cursor:pointer;font-size:14px;font-weight:600;color:#0071e3;list-style:none;padding:2px 0}
+#adv>summary::-webkit-details-marker{display:none}
+#adv[open]>summary.only{display:none}
+.hint{margin-top:6px;font-size:13px;color:#6e6e73;min-height:18px}
+.hint.ok{color:#1f8a3b}
+.hint.err{color:#d70015}
+button:disabled{opacity:.4;cursor:not-allowed}
 .warn{background:#fff4e5;color:#8a4b00;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none;line-height:1.45}
 @media (max-width:560px){.grid,.checks{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.card,.pop,.mq.run>span{animation:none!important;transition:none!important}}
@@ -225,16 +240,31 @@ input[type=range]{width:100%;accent-color:#0071e3}
 
     <div class="panel">
       <h2>1. Conectar Spotify</h2>
-      <ol>
-        <li>Entrá a <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> y creá una app (el nombre es lo de menos).</li>
-        <li>En <b>Redirect URIs</b> pegá exactamente esto:</li>
-      </ol>
-      <div class="box"><input type="text" id="ruri" readonly><button class="sec" id="copyRuri">Copiar</button></div>
-      <div class="warn" id="httpsWarn">Este archivo tiene que estar alojado en una dirección https (por ejemplo GitHub Pages). Abierto desde tu compu como archivo, Spotify no deja iniciar sesión.</div>
-      <ol start="3" style="margin-top:12px">
-        <li>Marcá <b>Web API</b>, guardá, y copiá el <b>Client ID</b> de la app.</li>
-      </ol>
-      <div class="box"><input type="text" id="cid" placeholder="Pegá acá el Client ID" autocomplete="off" spellcheck="false"><button id="connect">Conectar</button></div>
+      <div id="quick" style="display:none">
+        <p>Tocá el botón, aceptá en Spotify y listo. No hace falta copiar nada.</p>
+        <div class="box"><button id="connectQuick">Conectar con Spotify</button></div>
+      </div>
+      <details id="adv" open>
+        <summary id="advSum">Pasos para conectar</summary>
+        <div class="step" id="st1"><span class="num">1</span><div class="sb">
+          <b>Creá tu app en Spotify</b>
+          <p>Es gratis y se hace una sola vez. Ponele cualquier nombre y descripción. Spotify pide que la cuenta que la crea tenga Premium.</p>
+          <div class="box"><button class="sec" id="openDash">Abrir Spotify Dashboard</button></div>
+        </div></div>
+        <div class="step" id="st2"><span class="num">2</span><div class="sb">
+          <b>Copiá esta dirección</b>
+          <p>En tu app, buscá <b>Redirect URIs</b>, pegá la dirección de abajo (exacta, sin espacios) y tildá <b>Web API</b>. Después guardá.</p>
+          <div class="box"><input type="text" id="ruri" readonly><button class="sec" id="copyRuri">Copiar</button></div>
+          <div class="warn" id="httpsWarn">Este archivo tiene que estar alojado en una dirección https (por ejemplo GitHub Pages). Abierto desde tu compu como archivo, Spotify no deja iniciar sesión.</div>
+        </div></div>
+        <div class="step" id="st3"><span class="num">3</span><div class="sb">
+          <b>Pegá tu Client ID</b>
+          <p>Está en la pantalla de tu app, arriba. Copialo y tocá "Pegar".</p>
+          <div class="box"><input type="text" id="cid" placeholder="Client ID (32 letras y números)" autocomplete="off" spellcheck="false"><button class="sec" id="pasteCid">Pegar</button></div>
+          <div class="hint" id="cidHint"></div>
+          <div class="box"><button id="connect" disabled>Conectar con Spotify</button></div>
+        </div></div>
+      </details>
       <div class="status" id="status"></div>
     </div>
 
@@ -316,6 +346,9 @@ input[type=range]{width:100%;accent-color:#0071e3}
   const TOKEN = 'https://accounts.spotify.com/api/token';
   const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
   const REDIRECT = location.origin + location.pathname;
+  // Opcional: si ponés acá el Client ID de TU app de Spotify, la gente conecta con un solo botón.
+  // (Spotify, en modo desarrollo, deja usar una app a hasta 5 usuarios que agregues a mano en el Dashboard.)
+  const SHARED_CID = '';
   const q = new URLSearchParams(location.search);
 
   /* ---------- Configuración (por URL) ---------- */
@@ -369,9 +402,11 @@ input[type=range]{width:100%;accent-color:#0071e3}
   }
   function logout() { ['sp_at','sp_exp','sp_rt','sp_v'].forEach(d); }
 
-  async function login() {
-    const cid = $('#cid').value.trim();
+  const okCid = v => /^[0-9a-f]{32}$/i.test((v || '').trim());
+  async function login(shared) {
+    const cid = shared === true ? SHARED_CID : $('#cid').value.trim();
     if (!cid) return setStatus('Pegá primero el Client ID.', 'err');
+    if (!okCid(cid)) return setStatus('Ese Client ID no parece correcto: son 32 letras y números, sin espacios. Copialo de nuevo desde tu app.', 'err');
     s('sp_cid', cid);
     const v = rand(48); s('sp_v', v);
     const state = JSON.stringify({ s: location.search, h: location.hash });
@@ -401,7 +436,10 @@ input[type=range]{width:100%;accent-color:#0071e3}
       return 'redirect';
     } catch (e) {
       history.replaceState(null, '', back);
-      return 'No se pudo conectar: ' + e.message + '. Revisá el Client ID y el Redirect URI.';
+      const m = String(e.message || '');
+      if (/redirect/i.test(m)) return 'La dirección (Redirect URI) no coincide con la de tu app. Volvé al paso 2, pegala exacta y guardá.';
+      if (/client/i.test(m)) return 'Spotify no reconoce ese Client ID. Volvé al paso 3 y copialo de nuevo desde tu app.';
+      return 'No se pudo conectar (' + m + '). Probá de nuevo; si sigue, repetí los pasos 2 y 3.';
     }
   }
 
@@ -884,7 +922,28 @@ input[type=range]{width:100%;accent-color:#0071e3}
     document.querySelectorAll('#setup select, #setup input[type=checkbox], #setup input[type=range]').forEach(el => el.addEventListener('input', readControls));
     $('#c-accent').addEventListener('input', e => { e.target.dataset.touched = '1'; $('#c-auto').checked = false; readControls(); });
     $('#eggTest').onclick = () => window.__egg();
-    $('#connect').onclick = login;
+    const markDone = id => $(id).classList.add('done');
+    const checkCid = () => {
+      const v = $('#cid').value.trim(), h = $('#cidHint');
+      $('#connect').disabled = !okCid(v);
+      if (!v) { h.textContent = ''; h.className = 'hint'; }
+      else if (okCid(v)) { h.textContent = 'Se ve bien ✓'; h.className = 'hint ok'; }
+      else { h.textContent = 'Todavía no parece un Client ID (son 32 letras y números).'; h.className = 'hint err'; }
+    };
+    $('#cid').addEventListener('input', checkCid);
+    $('#pasteCid').onclick = async () => {
+      try { $('#cid').value = (await navigator.clipboard.readText()).trim(); checkCid(); if (okCid($('#cid').value)) markDone('#st3'); }
+      catch (e) { $('#cidHint').textContent = 'Tu navegador no deja pegar con el botón: hacé clic en el cuadro y usá Ctrl+V.'; $('#cidHint').className = 'hint err'; $('#cid').focus(); }
+    };
+    $('#openDash').onclick = () => { window.open('https://developer.spotify.com/dashboard', '_blank', 'noopener'); markDone('#st1'); };
+    $('#copyRuri').addEventListener('click', () => markDone('#st2'));
+    checkCid();
+    if (SHARED_CID) { $('#quick').style.display = 'block'; $('#connectQuick').onclick = () => login(true); }
+    $('#advSum').textContent = connected ? 'Cambiar de cuenta o de app de Spotify' : (SHARED_CID ? 'Usar mi propia app de Spotify (avanzado)' : 'Pasos para conectar');
+    $('#advSum').classList.toggle('only', !connected && !SHARED_CID);
+    $('#adv').open = !connected && !SHARED_CID;
+    if (connected) ['#st1', '#st2', '#st3'].forEach(markDone);
+    $('#connect').onclick = () => login();
     $('#logout').onclick = () => { logout(); location.reload(); };
     $('#copyRuri').onclick = () => copy($('#ruri'), $('#copyRuri'));
     $('#copyUrl').onclick = () => copy($('#url'), $('#copyUrl'));

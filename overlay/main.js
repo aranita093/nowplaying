@@ -114,6 +114,10 @@ function openSettings() {
   const u = new URL(cfg.url);
   u.searchParams.delete('app');
   u.hash = 'ajustes';
+  settingsWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
   settingsWin.loadURL(u.toString());
   settingsWin.on('closed', () => { settingsWin = null; });
 }
