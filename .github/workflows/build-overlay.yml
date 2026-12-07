@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      # Cada compilación recibe una versión creciente para que electron-updater detecte cambios.
+      - run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version
       - run: npm run dist
 
       # Conserva el artefacto de Actions como respaldo.
@@ -33,7 +35,6 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: NowPlaying build #${{ github.run_number }}
           files: |
-            overlay/dist/NowPlayingOverlay 1.0.0.exe
-            overlay/dist/NowPlayingOverlay Setup 1.0.0.exe
+            overlay/dist/*
           generate_release_notes: true
           make_latest: true
