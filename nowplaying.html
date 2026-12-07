@@ -780,46 +780,53 @@ button:disabled{opacity:.4;cursor:not-allowed}
     return '#' + f(0) + f(8) + f(4);
   }
   function dominant(url) {
+    const neutral = { r: 128, g: 128, b: 128, h: 0, s: 0, l: .502 };
     return new Promise(res => {
-      if (!url) return res(null);
+      if (!url) return res(neutral);
       const im = new Image();
       im.crossOrigin = 'anonymous';
-      im.onerror = () => res(null);
+      im.onerror = () => res(neutral);
       im.onload = () => {
         try {
+          // 32x32 alcanza para una portada y mantiene bajo el costo en equipos modestos.
+          // Cuantizamos RGB en vez de filtrar por saturación/luminosidad: blanco, negro y grises también cuentan.
           const N = 32, c = document.createElement('canvas');
           c.width = c.height = N;
           const x = c.getContext('2d', { willReadFrequently: true });
+          if (!x) return res(neutral);
           x.drawImage(im, 0, 0, N, N);
-          const px = x.getImageData(0, 0, N, N).data, bins = {};
+          const px = x.getImageData(0, 0, N, N).data, bins = Object.create(null);
           for (let i = 0; i < px.length; i += 4) {
             if (px[i + 3] < 200) continue;
-            const { h, s, l } = rgb2hsl(px[i], px[i + 1], px[i + 2]);
-            if (l < .1 || l > .93 || s < .18) continue;
-            const w = s * (1 - Math.abs(2 * l - 1)) + .02, k = Math.floor(h / 24), rad = h * Math.PI / 180;
-            const b = bins[k] || (bins[k] = { w: 0, hx: 0, hy: 0, s: 0, l: 0 });
-            b.w += w; b.hx += Math.cos(rad) * w; b.hy += Math.sin(rad) * w; b.s += s * w; b.l += l * w;
+            const r = px[i], g = px[i + 1], b = px[i + 2];
+            const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+            let bin = bins[key];
+            if (!bin) bin = bins[key] = { n: 0, r: 0, g: 0, b: 0 };
+            bin.n++; bin.r += r; bin.g += g; bin.b += b;
           }
           let best = null;
-          for (const k in bins) if (!best || bins[k].w > best.w) best = bins[k];
-          if (!best || best.w < 6) return res(null);
-          let h = Math.atan2(best.hy, best.hx) * 180 / Math.PI;
-          if (h < 0) h += 360;
-          res({ h, s: best.s / best.w, l: best.l / best.w });
-        } catch (e) { res(null); }
+          for (const key in bins) if (!best || bins[key].n > best.n) best = bins[key];
+          if (!best || !best.n) return res(neutral);
+          const r = Math.round(best.r / best.n), g = Math.round(best.g / best.n), b = Math.round(best.b / best.n);
+          const hsl = rgb2hsl(r, g, b);
+          res({ r, g, b, ...hsl });
+        } catch (e) { res(neutral); }
       };
       im.src = url;
     });
   }
+  function rgbHex(color) {
+    return '#' + [color.r, color.g, color.b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  }
   function setAccent() {
     const c = $('#card');
     if (cfg.auto && autoHsl) {
-      const s = Math.max(autoHsl.s, .55);
+      const s = autoHsl.s;
       const l = cfg.theme === 'light' ? Math.min(autoHsl.l, .42) : Math.max(autoHsl.l, .66);
       c.style.setProperty('--accent', hslHex(autoHsl.h, s, l));
     } else c.style.removeProperty('--accent');
   }
-  let autoFor = null;
+  let autoFor = null, autoRequestId = 0;
   let rgbLastHex = null, rgbPoliceTimer = null, rgbTrackKey = null, rgbPoliceBlue = false;
   const isPoliceTrack = t => !!t && /^you['’]?\s*re\s+under\s+arrest/i.test(String(t.title || '').trim());
   function sendRgb(hex) {
@@ -864,20 +871,20 @@ button:disabled{opacity:.4;cursor:not-allowed}
     } else if (special) {
       sendRgb('#F01830');
     } else if (autoHsl) {
-      sendRgb(hslHex(autoHsl.h, Math.max(autoHsl.s, .68), .50));
+      sendRgb(rgbHex(autoHsl));
     }
   }
-  function updateAuto(url) {
+  function updateAuto(url, trackId) {
+    const requestId = ++autoRequestId;
     autoFor = url;
     autoHsl = null;
-    dominant(url).then(v => {
-      if (autoFor === url) {
-        autoHsl = v;
-        setAccent();
-        if (APP && cur && !isPoliceTrack(cur) && autoHsl) {
-          sendRgb(hslHex(autoHsl.h, Math.max(autoHsl.s, .68), .50));
-        }
-      }
+    // Invalida el color anterior al cambiar de portada: nunca enviar el tono de la canción previa.
+    rgbLastHex = null;
+    dominant(url).then(color => {
+      if (requestId !== autoRequestId || autoFor !== url || !cur || String(cur.id) !== String(trackId)) return;
+      autoHsl = color;
+      setAccent();
+      if (APP && !isPoliceTrack(cur)) sendRgb(rgbHex(color));
     });
   }
 
@@ -962,7 +969,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     const card = $('#card'), img = t.img ? 'url("' + t.img + '")' : 'none';
     card.querySelector('.cover').style.backgroundImage = img;
     bakeBg(t.img, card.dataset.theme);
-    updateAuto(t.img);
+    updateAuto(t.img, t.id);
     eggCheck(t, false);
   }
   function setText(t, wave) { fit($('#t'), t.title, wave); fit($('#a'), t.artist, wave); syncExplicit(t); }
@@ -1099,15 +1106,16 @@ button:disabled{opacity:.4;cursor:not-allowed}
     }
     if (!cur) { syncExplicit(null); syncRgbTrack(); return; }
     syncExplicit(cur);
-    syncRgbTrack();
-    if (isPoliceTrack(cur) && !cur.playing && !rgbLastHex) sendRgb('#F01830');
-    if (!isPoliceTrack(cur) && autoHsl && !rgbLastHex) sendRgb(hslHex(autoHsl.h, Math.max(autoHsl.s, .68), .50));
     card.classList.toggle('playing', cur.playing);
+    // Primero actualizar portada/análisis de color; después sincronizar el estado RGB.
+    // Así syncRgbTrack nunca puede aplicar el color cacheado de la canción anterior.
     if (cur.id !== shownId) {
       shownId = cur.id;
       changeTrack(cur, lastId !== null && lastId !== cur.id);
       lastId = cur.id;
     }
+    syncRgbTrack();
+    if (isPoliceTrack(cur) && !cur.playing && !rgbLastHex) sendRgb('#F01830');
     const want = (cfg.next && cur.id === nextFor) ? nextText : '';
     if (want !== shownNext) {
       shownNext = want;
