@@ -4,6 +4,7 @@
 #include <winrt/Windows.Devices.Lights.h>
 #include <winrt/Windows.UI.h>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 using namespace winrt;
