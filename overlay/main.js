@@ -64,15 +64,27 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     $taskbar = [NpThemeBroadcast]::FindWindow('Shell_TrayWnd', $null)
     $taskbarSent = [IntPtr]::Zero
     $taskbarError = 0
+    $taskbarAttempts = 0
+    # Reintentar la notificación directa hasta 3 veces si Explorer no responde.
     if ($taskbar -ne [IntPtr]::Zero) {
-      $taskbarSent = [NpThemeBroadcast]::SendMessageTimeout($taskbar, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 250, [ref]$r)
-      if ($taskbarSent -eq [IntPtr]::Zero) { $taskbarError = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
+      for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $taskbarAttempts = $attempt
+        $r = [UIntPtr]::Zero
+        $taskbarSent = [NpThemeBroadcast]::SendMessageTimeout($taskbar, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 500, [ref]$r)
+        if ($taskbarSent -ne [IntPtr]::Zero) { $taskbarError = 0; break }
+        $taskbarError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+        if ($attempt -lt 3) { Start-Sleep -Milliseconds 150 }
+      }
+    } else {
+      $taskbarAttempts = 3
+      $taskbarError = 1400
     }
-    $broadcastSent = [NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 250, [ref]$r)
+    $r = [UIntPtr]::Zero
+    $broadcastSent = [NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 500, [ref]$r)
     $broadcastError = 0
     if ($broadcastSent -eq [IntPtr]::Zero) { $broadcastError = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
     $sw.Stop()
-    [Console]::Out.WriteLine('OK|' + $req.id + '|' + $sw.ElapsedMilliseconds + '|' + $taskbarSent.ToInt64() + '|' + $broadcastSent.ToInt64() + '|' + $taskbarError + '|' + $broadcastError)
+    [Console]::Out.WriteLine('OK|' + $req.id + '|' + $sw.ElapsedMilliseconds + '|' + $taskbarSent.ToInt64() + '|' + $broadcastSent.ToInt64() + '|' + $taskbarError + '|' + $broadcastError + '|' + $taskbarAttempts)
   } catch {
     [Console]::Out.WriteLine('ERR|' + $req.id + '|' + ($_.Exception.Message -replace '[\r\n]+', ' '))
   }
@@ -114,7 +126,7 @@ function ensureAccentWorker() {
       if (!pending) continue;
       clearTimeout(pending.timer);
       accentPending.delete(parts[1]);
-      if (parts[0] === 'OK') { accentWarm = true; pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null }); }
+      if (parts[0] === 'OK') { accentWarm = true; pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null, taskbarAttempts: Number(parts[7]) || 1 }); }
       else pending.reject(new Error(parts.slice(2).join('|') || 'Error escribiendo el acento.'));
     }
   });
@@ -166,7 +178,7 @@ async function applyWindowsAccent(hex) {
     await runAccentPowerShell(script);
   }
   cfg.windowsAccentLast = '#'+raw.toUpperCase(); save();
-  return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, taskbarError: workerResult?.taskbarError || null, broadcastError: workerResult?.broadcastError || null, totalMs: Date.now() - startedAt };
+  return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, taskbarError: workerResult?.taskbarError || null, broadcastError: workerResult?.broadcastError || null, taskbarAttempts: workerResult?.taskbarAttempts || null, totalMs: Date.now() - startedAt };
 }
 // Windows puede tardar varios segundos en aplicar el acento. Serializamos los cambios
 // y conservamos solamente el más reciente pendiente para que una canción vieja
@@ -433,7 +445,7 @@ ipcMain.handle('np:windows-accent', async (e, hex) => {
   try {
     const accentResult = await queueWindowsAccent(String(hex || ''));
     if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, totalMs: accentResult.totalMs }) + '\n', 'utf8'); } catch (error) {}
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\n', 'utf8'); } catch (error) {}
     return { ok: true };
   } catch (error) {
     console.warn('[Windows Accent] No se pudo aplicar el color:', error);
