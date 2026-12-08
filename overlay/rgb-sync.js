@@ -1,5 +1,3 @@
-[Reading 445 lines from start (total: 445 lines, 0 remaining)]
-
 ﻿const os = require('os');
 const { execFile, spawn } = require('child_process');
 
