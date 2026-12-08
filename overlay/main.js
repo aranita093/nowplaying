@@ -274,6 +274,13 @@ ipcMain.handle('np:rgb:test', async (e, hex) => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
   return applyG203Color(hex);
 });
+ipcMain.handle('np:windows-accent', async (e, hex) => {
+  if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
+  if (!cfg.windowsAccentEnabled) return { ok: true, skipped: true };
+  try { await applyWindowsAccent(String(hex || '')); return { ok: true }; }
+  catch (error) { console.warn('[Windows Accent] No se pudo aplicar el color:', error); return { ok: false, error: error?.message || String(error) }; }
+});
+
 ipcMain.handle('np:rgb:apply', async (e, hex) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
   const result = await applyG203Color(hex);
