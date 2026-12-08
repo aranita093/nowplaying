@@ -497,13 +497,10 @@ function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }));
   tray.setToolTip('NowPlaying');
   const toggle = () => { if (win) { if (win.isVisible()) win.hide(); else win.showInactive(); } };
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Abrir Centro de control', click: openControlCenter },
-    { label: 'Mostrar / ocultar reproductor', click: toggle },
-    { type: 'separator' },
-    { label: 'Salir de NowPlaying', click: () => app.quit() }
-  ]));
+  // Tanto el clic normal como el derecho llevan al Centro de control.
+  // El doble clic conserva el acceso rápido para mostrar/ocultar el overlay.
   tray.on('click', openControlCenter);
+  tray.on('right-click', openControlCenter);
   tray.on('double-click', toggle);
 }
 
