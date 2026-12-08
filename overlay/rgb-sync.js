@@ -6,9 +6,40 @@ const TARGET_PRODUCT_ID = 49298; // Logitech G203 LIGHTSYNC: 0xC092
 const REGISTRY_ROOT = 'HKCU\\Software\\Microsoft\\Lighting\\Devices';
 const REGISTRY_PS_ROOT = 'HKCU:\\Software\\Microsoft\\Lighting\\Devices';
 
+const fs = require('fs');
+const path = require('path');
+
+// Diagnóstico persistente (rgb-diagnostic.log en userData, con saltos de línea reales).
+// En el MSIX, userData queda virtualizado bajo %LOCALAPPDATA%\\Packages\\<PFN>\\LocalCache\\Roaming\\.
+function rgbDiag(stage, data) {
+  try {
+    let dir;
+    try { dir = require('electron').app.getPath('userData'); } catch (e) { dir = os.tmpdir(); }
+    fs.appendFileSync(path.join(dir, 'rgb-diagnostic.log'),
+      JSON.stringify({ time: new Date().toISOString(), stage, ...data }) + '\\n', 'utf8');
+  } catch (e) {}
+}
+
 let nativeLampArray = null;
-try { nativeLampArray = require('./lamp_array.node'); }
-catch (error) { console.warn('[RGB] Puente nativo LampArray no disponible:', error?.message || error); }
+const addonEnv = () => ({
+  execPath: process.execPath,
+  resourcesPath: process.resourcesPath,
+  windowsStore: !!process.windowsStore,
+  arch: process.arch,
+  electron: process.versions.electron,
+  napi: process.versions.napi,
+  unpackedExists: (() => { try { return fs.existsSync(path.join(process.resourcesPath || '', 'app.asar.unpacked', 'lamp_array.node')); } catch (e) { return null; } })()
+});
+try {
+  nativeLampArray = require('./lamp_array.node');
+  rgbDiag('addon-loaded', addonEnv());
+  nativeLampArray.getStatus()
+    .then(status => rgbDiag('startup-status', { status }))
+    .catch(error => rgbDiag('startup-status-error', { error: error?.message || String(error) }));
+} catch (error) {
+  console.warn('[RGB] Puente nativo LampArray no disponible:', error?.message || error);
+  rgbDiag('addon-load-failed', { code: error?.code, message: error?.message || String(error), stack: error?.stack, ...addonEnv() });
+}
 
 let cachedTarget = null;
 let targetLookup = null;
@@ -332,6 +363,7 @@ async function applyG203Color(hex) {
   if (dword === null) return { ok: false, error: 'Color hexadecimal inválido.' };
   const lampArray = await applyLampArrayColor(hex);
   if (lampArray?.applied) {
+    rgbDiag('lamparray-applied', { hex: String(hex), lampArray });
     return {
       ok: true,
       method: 'LampArray',
@@ -340,6 +372,7 @@ async function applyG203Color(hex) {
       lampsUpdated: lampArray.lampCount
     };
   }
+  rgbDiag('lamparray-not-applied', { nativeLoaded: !!nativeLampArray, hex: String(hex), lampArray });
   if (nativeLampArray) {
     return {
       ok: false,
@@ -388,7 +421,7 @@ async function refreshDynamicLightingControl(target) {
     "Start-Sleep -Milliseconds 350",
     "Set-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -Value 1",
     "Write-Output 'DEVICE_REACTIVATED'"
-  ].join('\\n');
+  ].join('\n');
   const output = (await run('powershell.exe', powershellEncodedArgs(script))).trim();
   if (output !== 'DEVICE_REACTIVATED') {
     return { refreshed: false, reason: output || 'Windows no confirmó la reactivación.' };
