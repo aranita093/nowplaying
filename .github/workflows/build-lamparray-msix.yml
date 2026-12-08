@@ -30,9 +30,21 @@ jobs:
           Export-Certificate -Cert $cert -FilePath $cer | Out-Null
           "CSC_LINK=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "CSC_KEY_PASSWORD=np-lamparray-test-${{ github.run_id }}-${{ github.run_attempt }}" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - name: Build signed AppX package
+      - name: Build AppX package
         working-directory: overlay
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:appx
+      - name: Sign AppX with Windows SDK SignTool
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "NowPlaying-LampArray-Test.pfx"
+          $appx = Join-Path $env:GITHUB_WORKSPACE "overlay/dist/NowPlayingOverlay-LampArray-1.0.0.appx"
+          $signtool = Get-ChildItem "$env:ProgramFiles(x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "Windows SDK SignTool not found." }
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p "np-lamparray-test-${{ github.run_id }}-${{ github.run_attempt }}" $appx
+          if ($LASTEXITCODE -ne 0) { throw "Windows SDK SignTool failed with exit code $LASTEXITCODE" }
+          Get-FileHash $appx -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
           name: NowPlaying-LampArray-MSIX-test
