@@ -57,7 +57,41 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     New-ItemProperty -LiteralPath $p -Name ColorPrevalence -PropertyType DWord -Force -Value 1 | Out-Null
     New-ItemProperty -LiteralPath $e -Name AccentColorMenu -PropertyType DWord -Force -Value $v | Out-Null
     New-ItemProperty -LiteralPath $e -Name StartColorMenu -PropertyType DWord -Force -Value $v | Out-Null
-    $pal = [Convert]::FromBase64String([string]$req.palette)
+    # Primero notificamos el nuevo color base para que Windows regenere su paleta interna.
+    $r = [UIntPtr]::Zero
+    [void][NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 1000, [ref]$r)
+    $wantR = [int]($v -band 255); $wantG = [int](($v -shr 8) -band 255); $wantB = [int](($v -shr 16) -band 255)
+    $enumType = [Windows.UI.ViewManagement.UIColorType,Windows.UI,ContentType=WindowsRuntime]
+    $names = @('AccentLight3','AccentLight2','AccentLight1','Accent','AccentDark1','AccentDark2','AccentDark3')
+    $colors = $null
+    # UISettings puede tardar un instante en reflejar el cambio global. No escribimos
+    # una paleta vieja: esperamos a que el Accent consultado coincida con el color pedido.
+    for ($check = 0; $check -lt 25; $check++) {
+      $ui = [Windows.UI.ViewManagement.UISettings,Windows.UI,ContentType=WindowsRuntime]::new()
+      $accentKind = [Enum]::Parse($enumType, 'Accent')
+      $currentAccent = $ui.GetColorValue($accentKind)
+      if ($currentAccent.R -eq $wantR -and $currentAccent.G -eq $wantG -and $currentAccent.B -eq $wantB) {
+        $colors = [System.Collections.Generic.List[byte]]::new()
+        foreach ($name in $names) {
+          $kind = [Enum]::Parse($enumType, $name)
+          $color = $ui.GetColorValue($kind)
+          $colors.Add([byte]$color.R); $colors.Add([byte]$color.G); $colors.Add([byte]$color.B); $colors.Add([byte]0)
+        }
+        break
+      }
+      Start-Sleep -Milliseconds 120
+    }
+    if ($null -eq $colors -or $colors.Count -ne 28) {
+      throw 'UISettings no reflejó el nuevo acento; se conserva AccentPalette para evitar tonos desactualizados.'
+    }
+    # La octava entrada no está expuesta por UISettings: preservamos sus 4 bytes originales.
+    $oldPalette = (Get-ItemProperty -LiteralPath $e -Name AccentPalette -ErrorAction SilentlyContinue).AccentPalette
+    if ($null -ne $oldPalette -and $oldPalette.Length -ge 32) {
+      for ($i = 28; $i -lt 32; $i++) { $colors.Add([byte]$oldPalette[$i]) }
+    } else {
+      $colors.AddRange([byte[]](0,0,0,0))
+    }
+    $pal = $colors.ToArray()
     New-ItemProperty -LiteralPath $e -Name AccentPalette -PropertyType Binary -Force -Value $pal | Out-Null
     if ($req.autoOff) { New-ItemProperty -LiteralPath $c -Name AutoColorization -PropertyType DWord -Force -Value ([uint32]0) | Out-Null }
     $r = [UIntPtr]::Zero
