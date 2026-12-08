@@ -1,1 +1,1 @@
-Trigger a fresh build after fixing latest-release ordering.
+Trigger build after fixing the workflow shell for latest-release ordering.
