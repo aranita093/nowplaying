@@ -6,6 +6,10 @@ const TARGET_PRODUCT_ID = 49298; // Logitech G203 LIGHTSYNC: 0xC092
 const REGISTRY_ROOT = 'HKCU\\Software\\Microsoft\\Lighting\\Devices';
 const REGISTRY_PS_ROOT = 'HKCU:\\Software\\Microsoft\\Lighting\\Devices';
 
+let nativeLampArray = null;
+try { nativeLampArray = require('./lamp_array.node'); }
+catch (error) { console.warn('[RGB] Puente nativo LampArray no disponible:', error?.message || error); }
+
 let cachedTarget = null;
 let targetLookup = null;
 let queuedWrite = null;
@@ -21,10 +25,11 @@ function getRgbCompatibility() {
   return {
     release, build,
     foregroundApi: build >= 17763,
-    // Microsoft documents build 23466 as the first ambient-lighting preview baseline.
-    // Actual background availability is verified at runtime and also requires package identity.
-    ambientApi: build >= 23466,
+    // Ambient lighting is a Windows 11 capability; actual access is decided at runtime by LampArray.IsAvailable.
+    // The native bridge runs in this packaged process so Windows can associate it with the app identity.
+    ambientApi: build >= 22000,
     ambientPackageRequired: true,
+    nativeLampArray: !!nativeLampArray,
     ambientExtension: 'com.microsoft.windows.lighting',
     readyForStreamSync: true,
     method: 'Windows LampArray API (preferred) + Dynamic Lighting registry (fallback)',
@@ -90,6 +95,10 @@ function buildLampArrayScript(hex) {
 }
 
 async function queryLampArrayStatus() {
+  if (nativeLampArray) {
+    try { return await nativeLampArray.getStatus(); }
+    catch (error) { return { ok: false, connected: false, available: false, enabled: false, lampCount: 0, error: error?.message || String(error), method: 'native-in-process' }; }
+  }
   try {
     const output = await run('powershell.exe', powershellEncodedArgs(buildLampArrayScript(null)));
     return JSON.parse(output.trim());
@@ -99,6 +108,10 @@ async function queryLampArrayStatus() {
 }
 
 async function applyLampArrayColor(hex) {
+  if (nativeLampArray) {
+    try { return await nativeLampArray.setColor(hex); }
+    catch (error) { return { ok: false, applied: false, available: false, error: error?.message || String(error), method: 'native-in-process' }; }
+  }
   try {
     const output = await run('powershell.exe', powershellEncodedArgs(buildLampArrayScript(hex)));
     return JSON.parse(output.trim());
@@ -325,6 +338,15 @@ async function applyG203Color(hex) {
       device: lampArray.name || 'Logitech G203 LIGHTSYNC',
       color: '#' + String(hex).replace(/^#/, '').toUpperCase(),
       lampsUpdated: lampArray.lampCount
+    };
+  }
+  if (nativeLampArray) {
+    return {
+      ok: false,
+      method: 'LampArray',
+      device: lampArray?.name || 'Logitech G203 LIGHTSYNC',
+      error: lampArray?.reason || lampArray?.error || 'Windows no concedió el control LampArray a NowPlaying.',
+      lampArray
     };
   }
   try {
