@@ -1,5 +1,3 @@
-[Reading 857 lines from start (total: 857 lines, 0 remaining)]
-
 ﻿const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog, powerMonitor, session, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
