@@ -84,7 +84,9 @@ class LampArrayWorker final : public Napi::AsyncWorker {
         }
       }
     } catch (const winrt::hresult_error& error) {
-      SetError("WinRT 0x" + std::to_string(static_cast<uint32_t>(error.code())) + ": " + winrt::to_string(error.message()));
+      char hr[16];
+      std::snprintf(hr, sizeof(hr), "%08X", static_cast<uint32_t>(error.code()));
+      SetError(std::string("WinRT 0x") + hr + ": " + winrt::to_string(error.message()));
     } catch (const std::exception& error) {
       SetError(error.what());
     } catch (...) {
