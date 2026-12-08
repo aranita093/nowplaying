@@ -24,7 +24,8 @@
       "link.html",
       "icon.png",
       "rgb-sync.js",
-      "rgb-test.html"
+      "rgb-test.html",
+      "control-center.html"
     ],
     "win": {
       "target": [

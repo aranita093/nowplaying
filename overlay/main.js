@@ -8,7 +8,7 @@ const { autoUpdater } = require('electron-updater');
 const gotLock = app.requestSingleInstanceLock();
 
 let cfg = {};
-let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, updaterWin = null, xpWin = null, tray = null, dragTimer = null;
+let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, updaterWin = null, xpWin = null, hubWin = null, tray = null, dragTimer = null;
 let lastSize = { w: 480, h: 240 };
 let lastRgbHex = null;
 let rgbRecoveryTimer = null;
@@ -22,6 +22,7 @@ const preloadPath = path.join(__dirname, 'preload.js');
 const cfgFile = () => path.join(app.getPath('userData'), 'config.json');
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const fromOverlay = e => !!win && !win.isDestroyed() && e.sender === win.webContents;
+const fromHub = e => !!hubWin && !hubWin.isDestroyed() && e.sender === hubWin.webContents;
 
 function load() { try { cfg = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch (e) { cfg = {}; } }
 function save() {
@@ -141,6 +142,19 @@ function openXpCenter() {
   xpWin.loadURL(base);
   xpWin.once('ready-to-show', () => { if (xpWin && !xpWin.isDestroyed()) xpWin.show(); });
   xpWin.on('closed', () => { xpWin = null; });
+}
+
+function openControlCenter() {
+  if (hubWin && !hubWin.isDestroyed()) { hubWin.show(); hubWin.focus(); return; }
+  hubWin = new BrowserWindow({
+    width: 1040, height: 760, minWidth: 760, minHeight: 600,
+    autoHideMenuBar: true, title: 'NowPlaying — Centro de control',
+    icon: iconPath, backgroundColor: '#090b0f', show: false,
+    webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  hubWin.loadFile(path.join(__dirname, 'control-center.html'));
+  hubWin.once('ready-to-show', () => { if (hubWin && !hubWin.isDestroyed()) hubWin.show(); });
+  hubWin.on('closed', () => { hubWin = null; });
 }
 
 function openRgbTest() {
@@ -300,6 +314,50 @@ function configureSystemAudioCapture() {
   });
 }
 
+/* ---------- Acciones del Centro de control ---------- */
+ipcMain.handle('np:hub:action', async (e, action) => {
+  if (!fromHub(e)) return { ok: false, error: 'Solicitud no permitida.' };
+  switch (String(action || '')) {
+    case 'pages': {
+      let xpUrl = 'https://aranita093.github.io/nowplaying/arcade.html';
+      if (cfg.url) { try { xpUrl = new URL('arcade.html', cfg.url).toString(); } catch (err) {} }
+      return {
+        ok: true, xpUrl, connected: !!cfg.url,
+        locked: !!cfg.locked, startup: !!app.getLoginItemSettings().openAtLogin,
+        overlayVisible: !!win && !win.isDestroyed() && win.isVisible(),
+        version: app.getVersion(), portable: isPortableBuild()
+      };
+    }
+    case 'settings': openSettings(); return { ok: true };
+    case 'xp': openXpCenter(); return { ok: true };
+    case 'rgb': openRgbTest(); return { ok: true };
+    case 'updates': checkForAppUpdates(true); return { ok: true };
+    case 'toggle-overlay':
+      if (win && !win.isDestroyed()) { if (win.isVisible()) win.hide(); else win.showInactive(); }
+      return { ok: true, visible: !!win && !win.isDestroyed() && win.isVisible() };
+    case 'lock':
+      cfg.locked = !cfg.locked; save();
+      if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(!!cfg.locked, { forward: true });
+      return { ok: true, locked: !!cfg.locked };
+    case 'reset-position':
+      if (win && !win.isDestroyed()) {
+        const p = defaultPos(lastSize.w); win.setPosition(p.x, p.y);
+        cfg.x = p.x; cfg.y = p.y; save();
+      }
+      return { ok: true };
+    case 'link': openLink(); return { ok: true };
+    case 'startup': {
+      const enabled = !app.getLoginItemSettings().openAtLogin;
+      app.setLoginItemSettings({ openAtLogin: enabled });
+      return { ok: true, enabled };
+    }
+    case 'compat':
+      cfg.nogpu = !cfg.nogpu; save(); app.relaunch(); app.exit(0); return { ok: true };
+    case 'quit': app.quit(); return { ok: true };
+    default: return { ok: false, error: 'Acción desconocida.' };
+  }
+});
+
 /* ---------- Actualizaciones ---------- */
 let updateCheckRunning = false;
 let manualUpdateCheck = false;
@@ -437,53 +495,16 @@ function configureAutoUpdater() {
 /* ---------- Bandeja ---------- */
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }));
-  tray.setToolTip('Now Playing');
+  tray.setToolTip('NowPlaying');
   const toggle = () => { if (win) { if (win.isVisible()) win.hide(); else win.showInactive(); } };
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'RGB Sync — prueba de color', click: openRgbTest },
-    { label: 'NowPlaying XP — Centro musical', click: openXpCenter },
-    {
-      label: 'RGB Sync — diagnóstico',
-      click: async () => {
-        const status = getRgbCompatibility();
-        const result = await dialog.showMessageBox({
-          type: 'warning', title: 'Now Playing — RGB Sync',
-          message: 'RGB Sync usa los valores locales de Windows Dynamic Lighting para controlar el G203, sin depender de que Now Playing esté en primer plano.',
-          detail: 'Windows ' + status.release + ' (build ' + status.build + ')\n\n' + status.reason + '\n\nLa prueba de color está disponible desde el menú RGB Sync — prueba de color.',
-          buttons: ['Abrir configuración de iluminación', 'Cerrar'], defaultId: 1, cancelId: 1
-        });
-        if (result.response === 0) shell.openExternal('ms-settings:personalization-dynamiclighting').catch(() => {});
-      }
-    },
-    { label: 'Buscar actualizaciones…', click: () => checkForAppUpdates(true) },
-    { label: 'Ajustes…', click: openSettings },
-    { label: 'Mostrar / ocultar overlay', click: toggle },
-    {
-      label: 'Bloquear (los clics pasan de largo)', type: 'checkbox', checked: !!cfg.locked,
-      click: m => { cfg.locked = m.checked; save(); if (win) win.setIgnoreMouseEvents(true, { forward: true }); }
-    },
-    {
-      label: 'Restablecer posición',
-      click: () => {
-        if (!win) return;
-        const p = defaultPos(lastSize.w);
-        win.setPosition(p.x, p.y); cfg.x = p.x; cfg.y = p.y; save();
-      }
-    },
-    { label: 'Cambiar la dirección de la página…', click: openLink },
-    {
-      label: 'Modo compatibilidad (sin aceleración GPU, reinicia)', type: 'checkbox', checked: !!cfg.nogpu,
-      click: m => { cfg.nogpu = m.checked; save(); app.relaunch(); app.exit(0); }
-    },
-    {
-      label: 'Iniciar con Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
-      click: m => app.setLoginItemSettings({ openAtLogin: m.checked })
-    },
+    { label: 'Abrir Centro de control', click: openControlCenter },
+    { label: 'Mostrar / ocultar reproductor', click: toggle },
     { type: 'separator' },
-    { label: 'Salir', click: () => app.quit() }
+    { label: 'Salir de NowPlaying', click: () => app.quit() }
   ]));
-  tray.on('click', toggle);
-  tray.on('double-click', openSettings);
+  tray.on('click', openControlCenter);
+  tray.on('double-click', toggle);
 }
 
 /* ---------- Recuperación RGB al reanudar Windows ---------- */

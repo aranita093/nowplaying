@@ -15,5 +15,6 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   rgbGetStatus: () => ipcRenderer.invoke('np:rgb:list'),
   rgbTestColor: hex => ipcRenderer.invoke('np:rgb:test', String(hex || '')),
   rgbSetColor: hex => ipcRenderer.invoke('np:rgb:apply', String(hex || '')),
-  rgbOpenSettings: () => ipcRenderer.invoke('np:rgb:settings')
+  rgbOpenSettings: () => ipcRenderer.invoke('np:rgb:settings'),
+  hubAction: action => ipcRenderer.invoke('np:hub:action', String(action || ''))
 });
