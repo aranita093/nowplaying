@@ -16,7 +16,7 @@ const writerPending = new Map();
 
 function getRgbCompatibility() {
   const release = os.release();
-  const match = release.match(/^(\\d+)\\.(\\d+)\\.(\\d+)/);
+  const match = release.match(/^(\d+)\.(\d+)\.(\d+)/);
   const build = match ? Number(match[3]) : 0;
   return {
     release, build,
