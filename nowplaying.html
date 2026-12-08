@@ -1154,6 +1154,38 @@ button:disabled{opacity:.4;cursor:not-allowed}
     };
   }
 
+  /* ---------- NowPlaying XP: registro local de escucha ---------- */
+  const XP_KEY = 'np_xp_v1';
+  let xpData = (() => { try { return JSON.parse(localStorage.getItem(XP_KEY)) || {}; } catch (e) { return {}; } })();
+  xpData.version = 1; xpData.totalMs = Number(xpData.totalMs) || 0; xpData.totalPlays = Number(xpData.totalPlays) || 0; xpData.xp = Number(xpData.xp) || 0;
+  xpData.tracks = xpData.tracks || {}; xpData.days = xpData.days || {}; xpData.plays = Array.isArray(xpData.plays) ? xpData.plays : [];
+  let xpLast = null, xpLastSave = 0;
+  function xpSave() { if (Date.now() - xpLastSave < 15000) return; xpData.updatedAt = new Date().toISOString(); try { localStorage.setItem(XP_KEY, JSON.stringify(xpData)); xpLastSave = Date.now(); } catch (e) {} }
+  function recordXP(playback) {
+    const item = playback && playback.item;
+    if (!item) { xpLast = null; xpSave(); return; }
+    const id = String(item.id || item.name || ''), progress = Number(playback.progress_ms) || 0, playing = !!playback.is_playing;
+    const title = item.name || 'Sin título', artist = item.type === 'episode' ? (item.show?.name || 'Podcast') : (item.artists || []).map(a => a.name).join(', ');
+    const images = (item.album && item.album.images) || item.images || [], image = (images[1] || images[0] || {}).url || '', day = new Date().toLocaleDateString('en-CA');
+    if (xpLast && xpLast.id === id && playing && xpLast.playing) {
+      const delta = progress - xpLast.progress;
+      if (delta > 0 && delta <= 10000) {
+        xpData.totalMs += delta; xpData.days[day] = (xpData.days[day] || 0) + delta;
+        const track = xpData.tracks[id] || (xpData.tracks[id] = { id, title, artist, image, ms: 0, plays: 0 });
+        track.ms += delta; track.title = title; track.artist = artist; track.image = image;
+        xpLast.event.ms += delta;
+        if (!xpLast.event.counted && xpLast.event.ms >= 30000) { xpLast.event.counted = true; xpData.totalPlays++; track.plays++; xpData.xp += 10; }
+        xpLast.xpRemainder += delta; while (xpLast.xpRemainder >= 60000) { xpData.xp++; xpLast.xpRemainder -= 60000; }
+      }
+    }
+    if (!xpLast || xpLast.id !== id) {
+      const event = { id, title, artist, image, ms: 0, day, at: Date.now(), counted: false };
+      xpData.plays.unshift(event); xpData.plays = xpData.plays.slice(0, 300);
+      if (!xpData.tracks[id]) xpData.xp += 5;
+      xpLast = { id, progress, playing, event, xpRemainder: 0 };
+    } else { xpLast.progress = progress; xpLast.playing = playing; }
+    xpSave();
+  }
   /* ---------- Spotify polling ---------- */
   const BASE = 1500;
   let delay = BASE, pollTimer = null, polling = false, asked = false;
@@ -1171,7 +1203,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
       if (r.status === 204) { cur = null; delay = BASE; }
       else if (r.status === 401) { s('sp_exp', 0); }
       else if (r.status === 429) { delay = ((+r.headers.get('Retry-After') || 5) * 1000) + 500; }
-      else if (r.ok) { setTrack(await r.json()); delay = BASE; paint(); loadNext(t).then(paint); }
+      else if (r.ok) { const playback = await r.json(); setTrack(playback); recordXP(playback); delay = BASE; paint(); loadNext(t).then(paint); }
     } catch (e) {}
     paint();
     // si la canción está por terminar, volver a consultar justo cuando termina
