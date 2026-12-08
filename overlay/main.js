@@ -277,13 +277,34 @@ ipcMain.handle('np:rgb:test', async (e, hex) => {
 ipcMain.handle('np:windows-accent', async (e, hex) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
   if (!cfg.windowsAccentEnabled) return { ok: true, skipped: true };
-  try { await applyWindowsAccent(String(hex || '')); return { ok: true }; }
-  catch (error) { console.warn('[Windows Accent] No se pudo aplicar el color:', error); return { ok: false, error: error?.message || String(error) }; }
+  try {
+    await applyWindowsAccent(String(hex || ''));
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || '') }) + '\\n', 'utf8'); } catch (error) {}
+    return { ok: true };
+  } catch (error) {
+    console.warn('[Windows Accent] No se pudo aplicar el color:', error);
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-failed', hex: String(hex || ''), error: error?.message || String(error) }) + '\\n', 'utf8'); } catch (writeError) {}
+    return { ok: false, error: error?.message || String(error) };
+  }
 });
 
+ipcMain.handle('np:color:diagnostic', (e, data) => {
+  if (!fromOverlay(e)) return false;
+  try {
+    const entry = { time: new Date().toISOString(), source: 'renderer', ...(data && typeof data === 'object' ? data : {}) };
+    fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify(entry) + '\\n', 'utf8');
+    return true;
+  } catch (error) {
+    console.warn('[Color Debug] No se pudo guardar el diagnóstico:', error);
+    return false;
+  }
+});
 ipcMain.handle('np:rgb:apply', async (e, hex) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
   const result = await applyG203Color(hex);
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: result.ok ? 'rgb-written' : 'rgb-failed', hex: String(hex || ''), result }) + '\\n', 'utf8');
+  } catch (error) {}
   if (result.ok) lastRgbHex = String(hex);
   return result;
 });
