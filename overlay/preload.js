@@ -1,4 +1,6 @@
-const { contextBridge, ipcRenderer } = require('electron');
+[Reading 25 lines from start (total: 25 lines, 0 remaining)]
+
+﻿const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('nowplayingApp', {
   setSize: (w, h) => ipcRenderer.send('np:size', w, h),
@@ -14,9 +16,14 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   },
   rgbGetStatus: () => ipcRenderer.invoke('np:rgb:list'),
   rgbTestColor: hex => ipcRenderer.invoke('np:rgb:test', String(hex || '')),
+  rgbLampDetails: () => ipcRenderer.invoke('np:rgb:lamp-details'),
+  rgbSetLampColor: (index, hex) => ipcRenderer.invoke('np:rgb:lamp-index', Number(index), String(hex || '')),
+  rgbSetUniformColor: () => ipcRenderer.invoke('np:rgb:lamp-uniform'),
   rgbSetColor: hex => ipcRenderer.invoke('np:rgb:apply', String(hex || '')),
   colorDiagnostic: data => ipcRenderer.invoke('np:color:diagnostic', data),
   rgbOpenSettings: () => ipcRenderer.invoke('np:rgb:settings'),
   hubAction: (action, value) => ipcRenderer.invoke('np:hub:action', String(action || ''), value),
   windowsAccent: (hex, requestId) => ipcRenderer.invoke('np:windows-accent', String(hex || ''), Number(requestId) || 0)
 });
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
