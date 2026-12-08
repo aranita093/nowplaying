@@ -1,13 +1,15 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog, powerMonitor, session, desktopCapturer } = require('electron');
+[Reading 857 lines from start (total: 857 lines, 0 remaining)]
+
+﻿const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dialog, powerMonitor, session, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const { execFile, spawn } = require('child_process');
-const { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb } = require('./rgb-sync');
+const { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb, getG203LampDetails, setG203LampColorForIndex, setG203LampArrayUniformColor } = require('./rgb-sync');
 const { autoUpdater } = require('electron-updater');
 
-// La compilación MSIX de prueba debe poder convivir con la instalación normal.
-// Electron deriva el mutex de instancia única de userData; aislarlo evita que
+// La compilaciÃ³n MSIX de prueba debe poder convivir con la instalaciÃ³n normal.
+// Electron deriva el mutex de instancia Ãºnica de userData; aislarlo evita que
 // la copia empaquetada se cierre al detectar el NowPlaying instalado.
 const isLampArrayMsixTest = process.execPath.toLowerCase().includes('windowsapps') &&
   process.execPath.toLowerCase().includes('lamparraytest');
@@ -47,10 +49,10 @@ async function readWindowsAccent() {
   const script = "$d='HKCU:\\Software\\Microsoft\\Windows\\DWM';$p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';$e='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent';$dv=Get-ItemProperty -LiteralPath $d -ErrorAction SilentlyContinue;$pv=Get-ItemProperty -LiteralPath $p -ErrorAction SilentlyContinue;$ev=Get-ItemProperty -LiteralPath $e -ErrorAction SilentlyContinue;$cv=Get-ItemProperty -LiteralPath 'HKCU:\\Control Panel\\Desktop' -ErrorAction SilentlyContinue;$o=[ordered]@{accent=$null;menu=$null;prevalence=$null;personalizePrevalence=$null;explorerMenu=$null;startMenu=$null;palette=$null;autoColorization=$null};foreach($pair in @(@('accent',$dv,'AccentColor'),@('menu',$dv,'AccentColorMenu'),@('prevalence',$dv,'ColorPrevalence'),@('personalizePrevalence',$pv,'ColorPrevalence'),@('explorerMenu',$ev,'AccentColorMenu'),@('startMenu',$ev,'StartColorMenu'),@('palette',$ev,'AccentPalette'),@('autoColorization',$cv,'AutoColorization'))){$n=$pair[0];$obj=$pair[1];$prop=$pair[2];if($null -ne $obj -and $obj.PSObject.Properties[$prop]){$v=$obj.$prop;if($v -is [byte[]]){$o[$n]=[Convert]::ToBase64String($v)}else{$o[$n]=[string]$v}}};$o|ConvertTo-Json -Compress";
   return JSON.parse(await runAccentPowerShell(script));
 }
-// Escritor persistente del acento de Windows. El método anterior lanzaba un PowerShell nuevo por canción
-// y compilaba C# con Add-Type cada vez (lento en un Celeron, con un tiempo máximo de 12 s): si se cortaba,
+// Escritor persistente del acento de Windows. El mÃ©todo anterior lanzaba un PowerShell nuevo por canciÃ³n
+// y compilaba C# con Add-Type cada vez (lento en un Celeron, con un tiempo mÃ¡ximo de 12 s): si se cortaba,
 // el Registro quedaba escrito pero el aviso que repinta la barra de tareas nunca llegaba.
-// Acá el tipo se compila UNA vez y cada pedido escribe el Registro y avisa a Windows en el acto.
+// AcÃ¡ el tipo se compila UNA vez y cada pedido escribe el Registro y avisa a Windows en el acto.
 const ACCENT_WORKER_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
 $d='HKCU:\Software\Microsoft\Windows\DWM'; $p='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $e='HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent'; $c='HKCU:\Control Panel\Desktop'
 foreach($k in @($d,$p,$e)){ if(!(Test-Path $k)){ New-Item -Path $k -Force | Out-Null } }
@@ -74,7 +76,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     $taskbarSent = [IntPtr]::Zero
     $taskbarError = 0
     $taskbarAttempts = 0
-    # Reintentar la notificación directa hasta 3 veces si Explorer no responde.
+    # Reintentar la notificaciÃ³n directa hasta 3 veces si Explorer no responde.
     if ($taskbar -ne [IntPtr]::Zero) {
       for ($attempt = 1; $attempt -le 3; $attempt++) {
         $taskbarAttempts = $attempt
@@ -109,7 +111,7 @@ function stopAccentWorker(error) {
   accentWarm = false;
   for (const [id, pending] of accentPending) {
     clearTimeout(pending.timer);
-    pending.reject(error || new Error('El escritor del acento de Windows se cerró.'));
+    pending.reject(error || new Error('El escritor del acento de Windows se cerrÃ³.'));
     accentPending.delete(id);
   }
   try { proc.kill(); } catch (e) {}
@@ -142,7 +144,7 @@ function ensureAccentWorker() {
   proc.stderr.on('data', () => {});
   proc.stdin.on('error', () => {});
   proc.on('error', error => { if (accentWorker === proc) stopAccentWorker(error); });
-  proc.on('close', code => { if (accentWorker === proc) stopAccentWorker(new Error('El escritor del acento terminó (' + code + ').')); });
+  proc.on('close', code => { if (accentWorker === proc) stopAccentWorker(new Error('El escritor del acento terminÃ³ (' + code + ').')); });
   return proc;
 }
 function writeAccentWithWorker(payload) {
@@ -150,10 +152,10 @@ function writeAccentWithWorker(payload) {
     let proc;
     try { proc = ensureAccentWorker(); } catch (error) { reject(error); return; }
     const id = String(++accentSeq);
-    // El primer pedido espera además la compilación inicial del tipo.
+    // El primer pedido espera ademÃ¡s la compilaciÃ³n inicial del tipo.
     const timer = setTimeout(() => {
       accentPending.delete(id);
-      reject(new Error('Windows tardó demasiado en aplicar el acento.'));
+      reject(new Error('Windows tardÃ³ demasiado en aplicar el acento.'));
     }, accentWarm ? 15000 : 40000);
     accentPending.set(id, { resolve, reject, timer });
     proc.stdin.write(JSON.stringify({ id, ...payload }) + '\n', error => {
@@ -166,14 +168,14 @@ function writeAccentWithWorker(payload) {
 }
 async function applyWindowsAccent(hex) {
   const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
-  if (!match) throw new Error('Color inválido.');
+  if (!match) throw new Error('Color invÃ¡lido.');
   const raw = match[1], r=parseInt(raw.slice(0,2),16), g=parseInt(raw.slice(2,4),16), b=parseInt(raw.slice(4,6),16);
   const abgr = (0xff000000 | (b<<16) | (g<<8) | r) >>> 0;
   const palette = Array.from({ length: 8 }, () => [r, g, b, 255]).flat();
   const paletteLiteral = palette.join(',');
   const script = "$d='HKCU:\\Software\\Microsoft\\Windows\\DWM';$p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';$e='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent';foreach($k in @($d,$p,$e)){if(!(Test-Path $k)){New-Item -Path $k -Force|Out-Null}};$v="+abgr+";New-ItemProperty -LiteralPath $d -Name AccentColor -PropertyType DWord -Force -Value $v|Out-Null;New-ItemProperty -LiteralPath $d -Name AccentColorMenu -PropertyType DWord -Force -Value $v|Out-Null;New-ItemProperty -LiteralPath $d -Name ColorPrevalence -PropertyType DWord -Force -Value 1|Out-Null;New-ItemProperty -LiteralPath $p -Name ColorPrevalence -PropertyType DWord -Force -Value 1|Out-Null;New-ItemProperty -LiteralPath $e -Name AccentColorMenu -PropertyType DWord -Force -Value $v|Out-Null;New-ItemProperty -LiteralPath $e -Name StartColorMenu -PropertyType DWord -Force -Value $v|Out-Null;$palette=[byte[]]@("+paletteLiteral+");New-ItemProperty -LiteralPath $e -Name AccentPalette -PropertyType Binary -Force -Value $palette|Out-Null;Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport(\"user32.dll\",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);}';$r=[UIntPtr]::Zero;[NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff,0x001A,[UIntPtr]::Zero,'ImmersiveColorSet',2,1500,[ref]$r)|Out-Null";
-  // Desactivar "elegir el acento desde el fondo" solo si ya quedó respaldado el valor original
-  // (así se puede restaurar). Si no, Windows podría reemplazar nuestro color por el del fondo de pantalla.
+  // Desactivar "elegir el acento desde el fondo" solo si ya quedÃ³ respaldado el valor original
+  // (asÃ­ se puede restaurar). Si no, Windows podrÃ­a reemplazar nuestro color por el del fondo de pantalla.
   const autoOff = !!(cfg.windowsAccentBackup && Object.prototype.hasOwnProperty.call(cfg.windowsAccentBackup, 'autoColorization'));
   const startedAt = Date.now();
   let method = 'persistent-worker';
@@ -182,7 +184,7 @@ async function applyWindowsAccent(hex) {
     workerResult = await writeAccentWithWorker({ value: abgr, palette: Buffer.from(palette).toString('base64'), autoOff });
   } catch (workerError) {
     method = 'fallback-powershell';
-    console.warn('[Windows Accent] Falló el escritor persistente; se usa el método de un solo uso:', workerError);
+    console.warn('[Windows Accent] FallÃ³ el escritor persistente; se usa el mÃ©todo de un solo uso:', workerError);
     stopAccentWorker(workerError);
     await runAccentPowerShell(script);
   }
@@ -190,7 +192,7 @@ async function applyWindowsAccent(hex) {
   return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, taskbarError: workerResult?.taskbarError || null, broadcastError: workerResult?.broadcastError || null, taskbarAttempts: workerResult?.taskbarAttempts || null, totalMs: Date.now() - startedAt };
 }
 // Windows puede tardar varios segundos en aplicar el acento. Serializamos los cambios
-// y conservamos solamente el más reciente pendiente para que una canción vieja
+// y conservamos solamente el mÃ¡s reciente pendiente para que una canciÃ³n vieja
 // nunca termine dejando la barra con un color distinto al del G203.
 let queuedWindowsAccent = null;
 let applyingWindowsAccent = false;
@@ -255,7 +257,7 @@ const SPOTIFY_REDIRECT = 'http://127.0.0.1:43821/callback';
 let spotifyAuthPending = false;
 function waitForSpotifyCallback(authUrl) {
   return new Promise((resolve, reject) => {
-    if (spotifyAuthPending) return reject(new Error('Ya hay un inicio de sesión de Spotify en curso.'));
+    if (spotifyAuthPending) return reject(new Error('Ya hay un inicio de sesiÃ³n de Spotify en curso.'));
     spotifyAuthPending = true;
     let settled = false;
     const finish = (err, value) => {
@@ -271,10 +273,10 @@ function waitForSpotifyCallback(authUrl) {
       if (url.pathname !== '/callback') { res.writeHead(404); res.end('Not found'); return; }
       const result = { code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error') };
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end('<!doctype html><html><head><meta charset="utf-8"><title>NowPlaying</title></head><body style="font:16px system-ui;text-align:center;padding:48px"><h2>Spotify conectado</h2><p>Volvé a NowPlaying. Ya podés cerrar esta pestaña.</p></body></html>');
+      res.end('<!doctype html><html><head><meta charset="utf-8"><title>NowPlaying</title></head><body style="font:16px system-ui;text-align:center;padding:48px"><h2>Spotify conectado</h2><p>VolvÃ© a NowPlaying. Ya podÃ©s cerrar esta pestaÃ±a.</p></body></html>');
       finish(null, result);
     });
-    const timeout = setTimeout(() => finish(new Error('Se agotó el tiempo para iniciar sesión.')), 5 * 60 * 1000);
+    const timeout = setTimeout(() => finish(new Error('Se agotÃ³ el tiempo para iniciar sesiÃ³n.')), 5 * 60 * 1000);
     server.on('error', err => finish(new Error('No se pudo iniciar el retorno de Spotify: ' + err.message)));
     server.listen(43821, '127.0.0.1', async () => {
       try { await shell.openExternal(authUrl); }
@@ -346,7 +348,7 @@ function openLink() {
 
 function openXpCenter() {
   if (xpWin && !xpWin.isDestroyed()) { xpWin.show(); xpWin.focus(); return; }
-  xpWin = new BrowserWindow({ width: 1120, height: 820, minWidth: 680, minHeight: 600, autoHideMenuBar: true, backgroundColor: '#090b10', title: 'NowPlaying XP — Centro musical', show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  xpWin = new BrowserWindow({ width: 1120, height: 820, minWidth: 680, minHeight: 600, autoHideMenuBar: true, backgroundColor: '#090b10', title: 'NowPlaying XP â€” Centro musical', show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
   const base = cfg.url ? new URL('arcade.html', cfg.url).toString() : 'https://aranita093.github.io/nowplaying/arcade.html';
   xpWin.loadURL(base);
   xpWin.once('ready-to-show', () => { if (xpWin && !xpWin.isDestroyed()) xpWin.show(); });
@@ -357,7 +359,7 @@ function openControlCenter() {
   if (hubWin && !hubWin.isDestroyed()) { hubWin.show(); hubWin.focus(); return; }
   hubWin = new BrowserWindow({
     width: 1040, height: 760, minWidth: 760, minHeight: 600,
-    autoHideMenuBar: true, title: 'NowPlaying — Centro de control',
+    autoHideMenuBar: true, title: 'NowPlaying â€” Centro de control',
     icon: iconPath, backgroundColor: '#090b0f', show: false,
     webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
@@ -370,7 +372,7 @@ function openRgbTest() {
   if (rgbTestWin && !rgbTestWin.isDestroyed()) { rgbTestWin.show(); rgbTestWin.focus(); return; }
   rgbTestWin = new BrowserWindow({
     width: 470, height: 440, resizable: false, autoHideMenuBar: true,
-    title: 'Now Playing — RGB Sync', icon: iconPath, show: false,
+    title: 'Now Playing â€” RGB Sync', icon: iconPath, show: false,
     webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   rgbTestWin.loadFile(path.join(__dirname, 'rgb-test.html'));
@@ -437,11 +439,11 @@ ipcMain.handle('np:spotify:login', async (e, raw) => {
   try {
     const u = new URL(String(raw));
     if (u.origin !== 'https://accounts.spotify.com' || u.pathname !== '/authorize' || u.searchParams.get('redirect_uri') !== SPOTIFY_REDIRECT) {
-      return { ok: false, error: 'La dirección de inicio de sesión no es válida.' };
+      return { ok: false, error: 'La direcciÃ³n de inicio de sesiÃ³n no es vÃ¡lida.' };
     }
     const result = await waitForSpotifyCallback(u.toString());
     return { ok: true, ...result };
-  } catch (err) { return { ok: false, error: err.message || 'No se pudo iniciar sesión.' }; }
+  } catch (err) { return { ok: false, error: err.message || 'No se pudo iniciar sesiÃ³n.' }; }
 });
 
 ipcMain.handle('np:rgb:list', async e => {
@@ -452,6 +454,18 @@ ipcMain.handle('np:rgb:test', async (e, hex) => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
   return applyG203Color(hex);
 });
+ipcMain.handle('np:rgb:lamp-details', async e => {
+  if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
+  return getG203LampDetails();
+});
+ipcMain.handle('np:rgb:lamp-index', async (e, index, hex) => {
+  if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
+  return setG203LampColorForIndex(index, hex);
+});
+ipcMain.handle('np:rgb:lamp-uniform', async e => {
+  if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
+  return setG203LampArrayUniformColor(lastRgbHex || '#FFFFFF');
+});
 ipcMain.handle('np:windows-accent', async (e, hex, requestId) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
   if (!cfg.windowsAccentEnabled) return { ok: true, skipped: true };
@@ -459,8 +473,8 @@ ipcMain.handle('np:windows-accent', async (e, hex, requestId) => {
     const accentResult = await queueWindowsAccent(String(hex || ''), requestId);
     if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
     const taskbarFailed = accentResult.taskbarResult === '0';
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: taskbarFailed ? 'accent-taskbar-failed' : 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\n', 'utf8'); } catch (error) {}
-    if (taskbarFailed) return { ok: false, error: 'La barra de tareas no respondió después de 3 intentos.', taskbarAttempts: accentResult.taskbarAttempts, taskbarError: accentResult.taskbarError };
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: taskbarFailed ? 'accent-taskbar-failed' : 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\\n', 'utf8'); } catch (error) {}
+    if (taskbarFailed) return { ok: false, error: 'La barra de tareas no respondiÃ³ despuÃ©s de 3 intentos.', taskbarAttempts: accentResult.taskbarAttempts, taskbarError: accentResult.taskbarError };
     return { ok: true };
   } catch (error) {
     console.warn('[Windows Accent] No se pudo aplicar el color:', error);
@@ -476,7 +490,7 @@ ipcMain.handle('np:color:diagnostic', (e, data) => {
     fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify(entry) + '\n', 'utf8');
     return true;
   } catch (error) {
-    console.warn('[Color Debug] No se pudo guardar el diagnóstico:', error);
+    console.warn('[Color Debug] No se pudo guardar el diagnÃ³stico:', error);
     return false;
   }
 });
@@ -484,7 +498,7 @@ ipcMain.handle('np:rgb:apply', async (e, hex) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
   const result = await applyG203Color(hex);
   try {
-    fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: result.ok ? 'rgb-written' : 'rgb-failed', hex: String(hex || ''), result }) + '\n', 'utf8');
+    fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: result.ok ? 'rgb-written' : 'rgb-failed', hex: String(hex || ''), result }) + '\\n', 'utf8');
   } catch (error) {}
   if (result.ok) lastRgbHex = String(hex);
   return result;
@@ -498,8 +512,8 @@ ipcMain.handle('np:rgb:settings', e => {
 ipcMain.handle('np:savelink', async (e, raw) => {
   if (!linkWin || linkWin.isDestroyed() || e.sender !== linkWin.webContents) return { ok: false, error: 'No permitido.' };
   let u;
-  try { u = new URL(String(raw).trim()); } catch (err) { return { ok: false, error: 'Eso no parece una dirección.' }; }
-  if (u.protocol !== 'https:') return { ok: false, error: 'La dirección tiene que empezar con https://' };
+  try { u = new URL(String(raw).trim()); } catch (err) { return { ok: false, error: 'Eso no parece una direcciÃ³n.' }; }
+  if (u.protocol !== 'https:') return { ok: false, error: 'La direcciÃ³n tiene que empezar con https://' };
   u.searchParams.delete('app'); u.hash = '';
   cfg.url = u.toString(); save();
   setTimeout(() => { if (linkWin && !linkWin.isDestroyed()) linkWin.close(); }, 600);
@@ -509,7 +523,7 @@ ipcMain.handle('np:savelink', async (e, raw) => {
   return { ok: true };
 });
 
-// los ajustes de la página se aplican solos al overlay
+// los ajustes de la pÃ¡gina se aplican solos al overlay
 ipcMain.handle('np:apply', async (e, raw) => {
   if (!settingsWin || settingsWin.isDestroyed() || e.sender !== settingsWin.webContents) return false;
   try {
@@ -530,7 +544,7 @@ ipcMain.handle('np:apply', async (e, raw) => {
 /* ---------- Captura local de audio del sistema ---------- */
 function configureSystemAudioCapture() {
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
-    // Solo el overlay principal puede solicitar loopback y únicamente tras un clic explícito.
+    // Solo el overlay principal puede solicitar loopback y Ãºnicamente tras un clic explÃ­cito.
     const authorized = !!win && !win.isDestroyed() && !!request.frame &&
       request.frame.top === win.webContents.mainFrame &&
       request.securityOrigin === new URL(cfg.url).origin &&
@@ -603,7 +617,7 @@ ipcMain.handle('np:hub:action', async (e, action, value) => {
     case 'compat':
       cfg.nogpu = !cfg.nogpu; save(); app.relaunch(); app.exit(0); return { ok: true };
     case 'quit': app.quit(); return { ok: true };
-    default: return { ok: false, error: 'Acción desconocida.' };
+    default: return { ok: false, error: 'AcciÃ³n desconocida.' };
   }
 });
 
@@ -618,7 +632,7 @@ function isPortableBuild() {
 
 async function checkForAppUpdates(manual = false) {
   if (!app.isPackaged) {
-    if (manual) dialog.showMessageBox({ type: 'info', title: 'Actualizaciones', message: 'El actualizador se activa en la versión instalada de NowPlaying.' });
+    if (manual) dialog.showMessageBox({ type: 'info', title: 'Actualizaciones', message: 'El actualizador se activa en la versiÃ³n instalada de NowPlaying.' });
     return;
   }
   if (isPortableBuild()) {
@@ -626,8 +640,8 @@ async function checkForAppUpdates(manual = false) {
       const choice = await dialog.showMessageBox({
         type: 'info',
         title: 'Actualizaciones de NowPlaying',
-        message: 'Estás usando la versión Portable.',
-        detail: 'La versión Portable no puede reemplazar su propio EXE mientras está abierta. Se abrirá la página oficial para descargar la versión nueva y reemplazar el archivo.',
+        message: 'EstÃ¡s usando la versiÃ³n Portable.',
+        detail: 'La versiÃ³n Portable no puede reemplazar su propio EXE mientras estÃ¡ abierta. Se abrirÃ¡ la pÃ¡gina oficial para descargar la versiÃ³n nueva y reemplazar el archivo.',
         buttons: ['Abrir descargas', 'Ahora no'], defaultId: 0, cancelId: 1
       });
       if (choice.response === 0) shell.openExternal(RELEASES_URL).catch(() => {});
@@ -635,7 +649,7 @@ async function checkForAppUpdates(manual = false) {
     return;
   }
   if (updateCheckRunning) {
-    if (manual) dialog.showMessageBox({ type: 'info', title: 'Actualizaciones', message: 'Ya estoy buscando actualizaciones. Esperá un momento.' });
+    if (manual) dialog.showMessageBox({ type: 'info', title: 'Actualizaciones', message: 'Ya estoy buscando actualizaciones. EsperÃ¡ un momento.' });
     return;
   }
   updateCheckRunning = true;
@@ -651,7 +665,7 @@ async function checkForAppUpdates(manual = false) {
   }
 }
 
-function showUpdaterProgress(percent, status = 'Descargando actualización…') {
+function showUpdaterProgress(percent, status = 'Descargando actualizaciÃ³nâ€¦') {
   if (!updaterWin || updaterWin.isDestroyed()) {
     updaterWin = new BrowserWindow({
       width: 390, height: 178, resizable: false, minimizable: false,
@@ -667,8 +681,8 @@ function showUpdaterProgress(percent, status = 'Descargando actualización…') 
       .track{height:10px;background:#292e36;border-radius:8px;overflow:hidden}
       #bar{height:100%;width:0;background:#1ed760;border-radius:8px;transition:width .18s ease}
       .bottom{display:flex;justify-content:space-between;margin-top:9px;color:#a8adb7;font-size:12px}
-    </style></head><body><div class="title">Actualizando NowPlaying</div><div class="status" id="status">Preparando descarga…</div>
-      <div class="track"><div id="bar"></div></div><div class="bottom"><span>Podés seguir usando la aplicación</span><strong id="pct">0%</strong></div>
+    </style></head><body><div class="title">Actualizando NowPlaying</div><div class="status" id="status">Preparando descargaâ€¦</div>
+      <div class="track"><div id="bar"></div></div><div class="bottom"><span>PodÃ©s seguir usando la aplicaciÃ³n</span><strong id="pct">0%</strong></div>
     </body></html>`;
     updaterWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     updaterWin.once('ready-to-show', () => { if (updaterWin && !updaterWin.isDestroyed()) updaterWin.show(); });
@@ -695,27 +709,27 @@ function configureAutoUpdater() {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.on('checking-for-update', () => {
-    console.info('[Updater] Buscando actualizaciones…');
-    if (manualUpdateCheck) showUpdaterProgress(0, 'Buscando actualizaciones…');
+    console.info('[Updater] Buscando actualizacionesâ€¦');
+    if (manualUpdateCheck) showUpdaterProgress(0, 'Buscando actualizacionesâ€¦');
   });
   autoUpdater.on('update-available', info => {
-    console.info('[Updater] Nueva versión disponible:', info.version);
-    showUpdaterProgress(0, 'Preparando la descarga de la versión ' + info.version + '…');
+    console.info('[Updater] Nueva versiÃ³n disponible:', info.version);
+    showUpdaterProgress(0, 'Preparando la descarga de la versiÃ³n ' + info.version + 'â€¦');
     dialog.showMessageBox({
       type: 'info',
-      title: 'Actualización disponible',
-      message: 'NowPlaying ' + info.version + ' está disponible.',
-      detail: 'Se está descargando en segundo plano. Podés seguir usando la aplicación.',
+      title: 'ActualizaciÃ³n disponible',
+      message: 'NowPlaying ' + info.version + ' estÃ¡ disponible.',
+      detail: 'Se estÃ¡ descargando en segundo plano. PodÃ©s seguir usando la aplicaciÃ³n.',
       buttons: ['Entendido']
     });
   });
   autoUpdater.on('update-not-available', () => {
-    console.info('[Updater] Ya tenés la última versión.');
+    console.info('[Updater] Ya tenÃ©s la Ãºltima versiÃ³n.');
     closeUpdaterProgress();
     if (manualUpdateCheck) dialog.showMessageBox({
       type: 'info',
-      title: 'NowPlaying está actualizado',
-      message: 'Ya tenés la última versión de NowPlaying.',
+      title: 'NowPlaying estÃ¡ actualizado',
+      message: 'Ya tenÃ©s la Ãºltima versiÃ³n de NowPlaying.',
       detail: 'No hace falta descargar ni instalar nada.',
       buttons: ['Genial']
     });
@@ -723,11 +737,11 @@ function configureAutoUpdater() {
   autoUpdater.on('download-progress', progress => {
     const percent = Math.round(progress.percent);
     console.info('[Updater] Descarga:', percent + '%');
-    showUpdaterProgress(percent, 'Descargando actualización…');
+    showUpdaterProgress(percent, 'Descargando actualizaciÃ³nâ€¦');
   });
   autoUpdater.on('update-downloaded', info => {
-    console.info('[Updater] Actualización descargada:', info.version, 'Instalando y reiniciando automáticamente…');
-    showUpdaterProgress(100, 'Descarga completa. Instalando y reiniciando NowPlaying…');
+    console.info('[Updater] ActualizaciÃ³n descargada:', info.version, 'Instalando y reiniciando automÃ¡ticamenteâ€¦');
+    showUpdaterProgress(100, 'Descarga completa. Instalando y reiniciando NowPlayingâ€¦');
     // Dejamos un instante para que se alcance a mostrar el estado final antes de cerrar.
     setTimeout(() => {
       closeUpdaterProgress();
@@ -737,7 +751,7 @@ function configureAutoUpdater() {
   autoUpdater.on('error', error => {
     closeUpdaterProgress();
     console.warn('[Updater] Error:', error);
-    dialog.showMessageBox({ type: 'warning', title: 'Error al actualizar NowPlaying', message: 'No se pudo descargar la actualización.', detail: error.message, buttons: ['Aceptar'] });
+    dialog.showMessageBox({ type: 'warning', title: 'Error al actualizar NowPlaying', message: 'No se pudo descargar la actualizaciÃ³n.', detail: error.message, buttons: ['Aceptar'] });
   });
 }
 
@@ -747,19 +761,19 @@ function buildTray() {
   tray.setToolTip('NowPlaying');
   const toggle = () => { if (win) { if (win.isVisible()) win.hide(); else win.showInactive(); } };
   // Tanto el clic normal como el derecho llevan al Centro de control.
-  // El doble clic conserva el acceso rápido para mostrar/ocultar el overlay.
+  // El doble clic conserva el acceso rÃ¡pido para mostrar/ocultar el overlay.
   tray.on('click', openControlCenter);
   tray.on('right-click', openControlCenter);
   tray.on('double-click', toggle);
 }
 
-/* ---------- Recuperación RGB al reanudar Windows ---------- */
+/* ---------- RecuperaciÃ³n RGB al reanudar Windows ---------- */
 async function recoverRgbAfterResume() {
   if (rgbRecoveryRunning || !lastRgbHex) return;
   rgbRecoveryRunning = true;
   try {
-    // Reintenta pronto y durante más tiempo: en equipos lentos Windows puede tardar
-    // varios segundos en reconstruir PnP/Dynamic Lighting después de suspensión.
+    // Reintenta pronto y durante mÃ¡s tiempo: en equipos lentos Windows puede tardar
+    // varios segundos en reconstruir PnP/Dynamic Lighting despuÃ©s de suspensiÃ³n.
     await new Promise(resolve => setTimeout(resolve, 700));
     let result;
     for (let attempt = 1; attempt <= 9; attempt++) {
@@ -767,10 +781,10 @@ async function recoverRgbAfterResume() {
       if (result.ok) break;
       if (attempt < 9) await new Promise(resolve => setTimeout(resolve, 1500));
     }
-    if (!result?.ok) console.warn('[RGB] No se pudo recuperar la iluminación tras reanudar:', result?.error);
-    else console.info('[RGB] Iluminación recuperada tras reanudar Windows.');
+    if (!result?.ok) console.warn('[RGB] No se pudo recuperar la iluminaciÃ³n tras reanudar:', result?.error);
+    else console.info('[RGB] IluminaciÃ³n recuperada tras reanudar Windows.');
   } catch (error) {
-    console.warn('[RGB] Error recuperando iluminación tras reanudar:', error);
+    console.warn('[RGB] Error recuperando iluminaciÃ³n tras reanudar:', error);
   } finally {
     rgbRecoveryRunning = false;
   }
@@ -787,13 +801,13 @@ async function checkRgbUsbConnection() {
   try {
     const status = await refreshG203Connection();
     if (!status.connected) {
-      if (rgbDeviceConnected !== false) console.info('[RGB] G203 desconectado; esperando reconexión.');
+      if (rgbDeviceConnected !== false) console.info('[RGB] G203 desconectado; esperando reconexiÃ³n.');
       rgbDeviceConnected = false;
       return;
     }
     if (rgbDeviceConnected !== true) {
       rgbDeviceConnected = true;
-      console.info('[RGB] G203 detectado nuevamente; restaurando el último color.');
+      console.info('[RGB] G203 detectado nuevamente; restaurando el Ãºltimo color.');
       const result = await recoverG203Color(lastRgbHex);
       if (!result.ok) {
         console.warn('[RGB] No se pudo restaurar el color tras reconectar:', result.error);
@@ -801,7 +815,7 @@ async function checkRgbUsbConnection() {
       }
     }
   } catch (error) {
-    console.warn('[RGB] Error comprobando la conexión USB:', error);
+    console.warn('[RGB] Error comprobando la conexiÃ³n USB:', error);
   } finally {
     rgbConnectionCheckRunning = false;
   }
@@ -829,16 +843,19 @@ if (!gotLock) {
     configureSystemAudioCapture();
     configureAutoUpdater();
     buildTray();
-    // Reintenta también al desbloquear la sesión: algunos equipos reanudan
-    // USB/Dynamic Lighting unos instantes después del evento resume.
+    // Reintenta tambiÃ©n al desbloquear la sesiÃ³n: algunos equipos reanudan
+    // USB/Dynamic Lighting unos instantes despuÃ©s del evento resume.
     powerMonitor.on('resume', scheduleRgbRecovery);
     powerMonitor.on('unlock-screen', scheduleRgbRecovery);
     startRgbConnectionMonitor();
-    // Precalienta PowerShell mientras la app inicia para que el primer cambio de canción no espere la compilación inicial.
+    // Precalienta PowerShell mientras la app inicia para que el primer cambio de canciÃ³n no espere la compilaciÃ³n inicial.
     if (cfg.windowsAccentEnabled) { try { ensureAccentWorker(); } catch (error) {} }
     if (cfg.url) createOverlay(); else openLink();
     if (process.argv.includes('--rgb-test')) openRgbTest();
-    // Espera a que la ventana y la bandeja estén listas antes de consultar GitHub.
+    // Espera a que la ventana y la bandeja estÃ©n listas antes de consultar GitHub.
     if (app.isPackaged && !isPortableBuild()) setTimeout(() => checkForAppUpdates(false), 12000);
   });
 }
+
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
