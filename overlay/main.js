@@ -79,11 +79,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 }`;
 let accentWorker = null;
 let accentSeq = 0;
+let accentWarm = false;
 const accentPending = new Map();
 function stopAccentWorker(error) {
   if (!accentWorker) return;
   const proc = accentWorker;
   accentWorker = null;
+  accentWarm = false;
   for (const [id, pending] of accentPending) {
     clearTimeout(pending.timer);
     pending.reject(error || new Error('El escritor del acento de Windows se cerró.'));
@@ -112,7 +114,7 @@ function ensureAccentWorker() {
       if (!pending) continue;
       clearTimeout(pending.timer);
       accentPending.delete(parts[1]);
-      if (parts[0] === 'OK') pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null });
+      if (parts[0] === 'OK') { accentWarm = true; pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null }); }
       else pending.reject(new Error(parts.slice(2).join('|') || 'Error escribiendo el acento.'));
     }
   });
@@ -131,7 +133,7 @@ function writeAccentWithWorker(payload) {
     const timer = setTimeout(() => {
       accentPending.delete(id);
       reject(new Error('Windows tardó demasiado en aplicar el acento.'));
-    }, 15000);
+    }, accentWarm ? 15000 : 40000);
     accentPending.set(id, { resolve, reject, timer });
     proc.stdin.write(JSON.stringify({ id, ...payload }) + '\n', error => {
       if (!error) return;
@@ -805,6 +807,8 @@ if (!gotLock) {
     powerMonitor.on('resume', scheduleRgbRecovery);
     powerMonitor.on('unlock-screen', scheduleRgbRecovery);
     startRgbConnectionMonitor();
+    // Precalienta PowerShell mientras la app inicia para que el primer cambio de canción no espere la compilación inicial.
+    if (cfg.windowsAccentEnabled) { try { ensureAccentWorker(); } catch (error) {} }
     if (cfg.url) createOverlay(); else openLink();
     if (process.argv.includes('--rgb-test')) openRgbTest();
     // Espera a que la ventana y la bandeja estén listas antes de consultar GitHub.
