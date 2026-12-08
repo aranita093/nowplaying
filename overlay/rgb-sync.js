@@ -16,7 +16,7 @@ function rgbDiag(stage, data) {
     let dir;
     try { dir = require('electron').app.getPath('userData'); } catch (e) { dir = os.tmpdir(); }
     fs.appendFileSync(path.join(dir, 'rgb-diagnostic.log'),
-      JSON.stringify({ time: new Date().toISOString(), stage, ...data }) + '\\n', 'utf8');
+      JSON.stringify({ time: new Date().toISOString(), stage, ...data }) + '\n', 'utf8');
   } catch (e) {}
 }
 
@@ -36,6 +36,29 @@ try {
   nativeLampArray.getStatus()
     .then(status => rgbDiag('startup-status', { status }))
     .catch(error => rgbDiag('startup-status-error', { error: error?.message || String(error) }));
+
+  // Solo diagnóstico: registra CUÁNDO cambia la disponibilidad de LampArray y si la app tenía foco.
+  let lastAvailability = null;
+  const availabilityWatcher = setInterval(async () => {
+    try {
+      const st = await nativeLampArray.getStatus();
+      const key = [st.found, st.connected, st.enabled, st.available].join('|');
+      if (key === lastAvailability) return;
+      lastAvailability = key;
+      let appFocused = null, appVisible = null;
+      try {
+        const { BrowserWindow } = require('electron');
+        const wins = BrowserWindow.getAllWindows();
+        appFocused = wins.some(w => w.isFocused());
+        appVisible = wins.some(w => w.isVisible());
+      } catch (e) {}
+      rgbDiag('availability-changed', {
+        found: st.found, connected: st.connected, enabled: st.enabled, available: st.available,
+        lampCount: st.lampCount, reason: st.reason, appFocused, appVisible
+      });
+    } catch (e) { rgbDiag('availability-poll-error', { error: e?.message || String(e) }); }
+  }, 1500);
+  if (availabilityWatcher.unref) availabilityWatcher.unref();
 } catch (error) {
   console.warn('[RGB] Puente nativo LampArray no disponible:', error?.message || error);
   rgbDiag('addon-load-failed', { code: error?.code, message: error?.message || String(error), stack: error?.stack, ...addonEnv() });
