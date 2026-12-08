@@ -33,8 +33,7 @@
         "nsis",
         "portable"
       ],
-      "icon": "icon.png",
-      "sign": false
+      "icon": "icon.png"
     },
     "nsis": {
       "oneClick": true,
