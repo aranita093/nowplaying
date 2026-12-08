@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win --publish never",
-    "dist:appx": "electron-builder --win appx --x64"
+    "dist:appx": "electron-builder --win appx --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^33.2.1",
