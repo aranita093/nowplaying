@@ -38,3 +38,15 @@ jobs:
             overlay/dist/*
           generate_release_notes: true
           make_latest: true
+
+      # Evita que una ejecución vieja, terminada tarde, reemplace una release más nueva.
+      - name: Keep newest build as latest
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest_tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)
+          latest_number=${latest_tag#build-}
+          if [ -z "$latest_number" ] || [ "$GITHUB_RUN_NUMBER" -gt "$latest_number" ]; then
+            gh release edit "build-${GITHUB_RUN_NUMBER}" --latest
+          fi
