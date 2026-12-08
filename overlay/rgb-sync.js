@@ -8,7 +8,8 @@ const REGISTRY_PS_ROOT = 'HKCU:\\Software\\Microsoft\\Lighting\\Devices';
 
 let cachedTarget = null;
 let targetLookup = null;
-let writeQueue = Promise.resolve();
+let queuedWrite = null;
+let drainingWrites = false;
 let registryWriter = null;
 let writerSequence = 0;
 const writerPending = new Map();
@@ -164,9 +165,9 @@ function ensureRegistryWriter() {
   return proc;
 }
 
-function writeColor(key, dword) {
+function writeColorNow(key, dword) {
   // Un único PowerShell persistente evita iniciar un proceso por cada color del efecto policial.
-  writeQueue = writeQueue.catch(() => {}).then(() => new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const proc = ensureRegistryWriter();
     const id = String(++writerSequence);
     const timer = setTimeout(() => {
@@ -180,8 +181,37 @@ function writeColor(key, dword) {
       writerPending.delete(id);
       reject(error);
     });
-  }));
-  return writeQueue;
+  });
+}
+
+async function drainColorWrites() {
+  if (drainingWrites) return;
+  drainingWrites = true;
+  try {
+    while (queuedWrite) {
+      const current = queuedWrite;
+      queuedWrite = null;
+      try {
+        const result = await writeColorNow(current.key, current.dword);
+        current.resolve(result);
+      } catch (error) {
+        current.reject(error);
+      }
+    }
+  } finally {
+    drainingWrites = false;
+    if (queuedWrite) drainColorWrites();
+  }
+}
+
+function writeColor(key, dword) {
+  // Si Windows está ocupado, conservar solamente el color más reciente.
+  // Así no se reproducen en ráfaga colores de canciones que ya terminaron.
+  return new Promise((resolve, reject) => {
+    if (queuedWrite) queuedWrite.resolve({ superseded: true });
+    queuedWrite = { key, dword, resolve, reject };
+    drainColorWrites();
+  });
 }
 
 // Fuerza una comprobación PnP real, sin confiar en la caché tras un USB unplug/replug.
