@@ -1,4 +1,6 @@
-const os = require('os');
+[Reading 445 lines from start (total: 445 lines, 0 remaining)]
+
+﻿const os = require('os');
 const { execFile, spawn } = require('child_process');
 
 const TARGET_VENDOR_ID = 1133;
@@ -6,63 +8,9 @@ const TARGET_PRODUCT_ID = 49298; // Logitech G203 LIGHTSYNC: 0xC092
 const REGISTRY_ROOT = 'HKCU\\Software\\Microsoft\\Lighting\\Devices';
 const REGISTRY_PS_ROOT = 'HKCU:\\Software\\Microsoft\\Lighting\\Devices';
 
-const fs = require('fs');
-const path = require('path');
-
-// Diagnóstico persistente (rgb-diagnostic.log en userData, con saltos de línea reales).
-// En el MSIX, userData queda virtualizado bajo %LOCALAPPDATA%\\Packages\\<PFN>\\LocalCache\\Roaming\\.
-function rgbDiag(stage, data) {
-  try {
-    let dir;
-    try { dir = require('electron').app.getPath('userData'); } catch (e) { dir = os.tmpdir(); }
-    fs.appendFileSync(path.join(dir, 'rgb-diagnostic.log'),
-      JSON.stringify({ time: new Date().toISOString(), stage, ...data }) + '\n', 'utf8');
-  } catch (e) {}
-}
-
 let nativeLampArray = null;
-const addonEnv = () => ({
-  execPath: process.execPath,
-  resourcesPath: process.resourcesPath,
-  windowsStore: !!process.windowsStore,
-  arch: process.arch,
-  electron: process.versions.electron,
-  napi: process.versions.napi,
-  unpackedExists: (() => { try { return fs.existsSync(path.join(process.resourcesPath || '', 'app.asar.unpacked', 'lamp_array.node')); } catch (e) { return null; } })()
-});
-try {
-  nativeLampArray = require('./lamp_array.node');
-  rgbDiag('addon-loaded', addonEnv());
-  nativeLampArray.getStatus()
-    .then(status => rgbDiag('startup-status', { status }))
-    .catch(error => rgbDiag('startup-status-error', { error: error?.message || String(error) }));
-
-  // Solo diagnóstico: registra CUÁNDO cambia la disponibilidad de LampArray y si la app tenía foco.
-  let lastAvailability = null;
-  const availabilityWatcher = setInterval(async () => {
-    try {
-      const st = await nativeLampArray.getStatus();
-      const key = [st.found, st.connected, st.enabled, st.available].join('|');
-      if (key === lastAvailability) return;
-      lastAvailability = key;
-      let appFocused = null, appVisible = null;
-      try {
-        const { BrowserWindow } = require('electron');
-        const wins = BrowserWindow.getAllWindows();
-        appFocused = wins.some(w => w.isFocused());
-        appVisible = wins.some(w => w.isVisible());
-      } catch (e) {}
-      rgbDiag('availability-changed', {
-        found: st.found, connected: st.connected, enabled: st.enabled, available: st.available,
-        lampCount: st.lampCount, reason: st.reason, appFocused, appVisible
-      });
-    } catch (e) { rgbDiag('availability-poll-error', { error: e?.message || String(e) }); }
-  }, 1500);
-  if (availabilityWatcher.unref) availabilityWatcher.unref();
-} catch (error) {
-  console.warn('[RGB] Puente nativo LampArray no disponible:', error?.message || error);
-  rgbDiag('addon-load-failed', { code: error?.code, message: error?.message || String(error), stack: error?.stack, ...addonEnv() });
-}
+try { nativeLampArray = require('./lamp_array.node'); }
+catch (error) { console.warn('[RGB] Puente nativo LampArray no disponible:', error?.message || error); }
 
 let cachedTarget = null;
 let targetLookup = null;
@@ -251,7 +199,7 @@ function stopRegistryWriter(error) {
   registryWriter = null;
   for (const [id, pending] of writerPending) {
     clearTimeout(pending.timer);
-    pending.reject(error || new Error('El controlador del Registro se cerró.'));
+    pending.reject(error || new Error('El controlador del Registro se cerrÃ³.'));
     writerPending.delete(id);
   }
   try { proc.kill(); } catch (e) {}
@@ -284,19 +232,19 @@ function ensureRegistryWriter() {
   });
   proc.on('error', error => stopRegistryWriter(error));
   proc.on('close', code => {
-    if (registryWriter === proc) stopRegistryWriter(new Error('El controlador del Registro terminó (' + code + ').'));
+    if (registryWriter === proc) stopRegistryWriter(new Error('El controlador del Registro terminÃ³ (' + code + ').'));
   });
   return proc;
 }
 
 function writeColorNow(key, dword) {
-  // Un único PowerShell persistente evita iniciar un proceso por cada color del efecto policial.
+  // Un Ãºnico PowerShell persistente evita iniciar un proceso por cada color del efecto policial.
   return new Promise((resolve, reject) => {
     const proc = ensureRegistryWriter();
     const id = String(++writerSequence);
     const timer = setTimeout(() => {
       writerPending.delete(id);
-      reject(new Error('Windows tardó demasiado en aplicar el color.'));
+      reject(new Error('Windows tardÃ³ demasiado en aplicar el color.'));
     }, 7000);
     writerPending.set(id, { resolve, reject, timer });
     proc.stdin.write(JSON.stringify({ id, key, value: dword >>> 0 }) + '\n', error => {
@@ -329,8 +277,8 @@ async function drainColorWrites() {
 }
 
 function writeColor(key, dword) {
-  // Si Windows está ocupado, conservar solamente el color más reciente.
-  // Así no se reproducen en ráfaga colores de canciones que ya terminaron.
+  // Si Windows estÃ¡ ocupado, conservar solamente el color mÃ¡s reciente.
+  // AsÃ­ no se reproducen en rÃ¡faga colores de canciones que ya terminaron.
   return new Promise((resolve, reject) => {
     if (queuedWrite) queuedWrite.resolve({ superseded: true });
     queuedWrite = { key, dword, resolve, reject };
@@ -338,7 +286,7 @@ function writeColor(key, dword) {
   });
 }
 
-// Fuerza una comprobación PnP real, sin confiar en la caché tras un USB unplug/replug.
+// Fuerza una comprobaciÃ³n PnP real, sin confiar en la cachÃ© tras un USB unplug/replug.
 async function refreshG203Connection() {
   if (targetLookup) {
     try { await targetLookup; } catch (e) {}
@@ -383,10 +331,9 @@ async function getG203Status() {
 
 async function applyG203Color(hex) {
   const dword = cssHexToWindowsDword(hex);
-  if (dword === null) return { ok: false, error: 'Color hexadecimal inválido.' };
+  if (dword === null) return { ok: false, error: 'Color hexadecimal invÃ¡lido.' };
   const lampArray = await applyLampArrayColor(hex);
   if (lampArray?.applied) {
-    rgbDiag('lamparray-applied', { hex: String(hex), lampArray });
     return {
       ok: true,
       method: 'LampArray',
@@ -395,13 +342,12 @@ async function applyG203Color(hex) {
       lampsUpdated: lampArray.lampCount
     };
   }
-  rgbDiag('lamparray-not-applied', { nativeLoaded: !!nativeLampArray, hex: String(hex), lampArray });
   if (nativeLampArray) {
     return {
       ok: false,
       method: 'LampArray',
       device: lampArray?.name || 'Logitech G203 LIGHTSYNC',
-      error: lampArray?.reason || lampArray?.error || 'Windows no concedió el control LampArray a NowPlaying.',
+      error: lampArray?.reason || lampArray?.error || 'Windows no concediÃ³ el control LampArray a NowPlaying.',
       lampArray
     };
   }
@@ -423,15 +369,15 @@ async function applyG203Color(hex) {
   }
 }
 
-// Windows puede conservar la entrada PnP después de suspenderse, pero dejar
-// Dynamic Lighting sin volver a tomar el control del periférico. Actualizamos
-// únicamente el interruptor de ESTE dispositivo (nunca el global del usuario)
-// para provocar la misma reactivación que desde Configuración.
+// Windows puede conservar la entrada PnP despuÃ©s de suspenderse, pero dejar
+// Dynamic Lighting sin volver a tomar el control del perifÃ©rico. Actualizamos
+// Ãºnicamente el interruptor de ESTE dispositivo (nunca el global del usuario)
+// para provocar la misma reactivaciÃ³n que desde ConfiguraciÃ³n.
 let lastDynamicLightingRefreshAt = 0;
 async function refreshDynamicLightingControl(target) {
-  if (!target?.psKey) return { refreshed: false, reason: 'No se encontró la clave del dispositivo.' };
+  if (!target?.psKey) return { refreshed: false, reason: 'No se encontrÃ³ la clave del dispositivo.' };
   if (Date.now() - lastDynamicLightingRefreshAt < 20000) {
-    return { refreshed: false, reason: 'La iluminación ya se reactivó recientemente.' };
+    return { refreshed: false, reason: 'La iluminaciÃ³n ya se reactivÃ³ recientemente.' };
   }
   const script = [
     "$ErrorActionPreference = 'Stop'",
@@ -444,18 +390,18 @@ async function refreshDynamicLightingControl(target) {
     "Start-Sleep -Milliseconds 350",
     "Set-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -Value 1",
     "Write-Output 'DEVICE_REACTIVATED'"
-  ].join('\n');
+  ].join('\\n');
   const output = (await run('powershell.exe', powershellEncodedArgs(script))).trim();
   if (output !== 'DEVICE_REACTIVATED') {
-    return { refreshed: false, reason: output || 'Windows no confirmó la reactivación.' };
+    return { refreshed: false, reason: output || 'Windows no confirmÃ³ la reactivaciÃ³n.' };
   }
   lastDynamicLightingRefreshAt = Date.now();
   return { refreshed: true };
 }
 
-// No se abre ni se reserva LampArray. Los colores quedan como última preferencia de Windows.
+// No se abre ni se reserva LampArray. Los colores quedan como Ãºltima preferencia de Windows.
 async function recoverG203Color(hex) {
-  // Tras suspensión, Windows puede conservar la entrada PnP/Registro pero dejar
+  // Tras suspensiÃ³n, Windows puede conservar la entrada PnP/Registro pero dejar
   // el controlador persistente en un estado viejo. Redescubrimos el G203,
   // reactivamos solo su control Dynamic Lighting y recreamos el escritor.
   cachedTarget = null;
@@ -464,9 +410,9 @@ async function recoverG203Color(hex) {
     const target = await getRegistryTarget();
     const refresh = await refreshDynamicLightingControl(target);
     if (refresh.refreshed) console.info('[RGB] Control Dynamic Lighting del G203 reactivado.');
-    else if (refresh.reason === 'SKIPPED_USER_DISABLED') console.info('[RGB] Se respetó la configuración de iluminación desactivada por el usuario.');
+    else if (refresh.reason === 'SKIPPED_USER_DISABLED') console.info('[RGB] Se respetÃ³ la configuraciÃ³n de iluminaciÃ³n desactivada por el usuario.');
   } catch (error) {
-    console.warn('[RGB] No se pudo reactivar Dynamic Lighting; se intentará aplicar el color igualmente:', error);
+    console.warn('[RGB] No se pudo reactivar Dynamic Lighting; se intentarÃ¡ aplicar el color igualmente:', error);
   }
   return applyG203Color(hex);
 }
@@ -480,5 +426,24 @@ function shutdownRgb() {
   }
 }
 
-module.exports = { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb };
-// LampArray diagnostic v3: availability transitions are recorded only when state changes.
+async function getG203LampDetails() {
+  if (!nativeLampArray || typeof nativeLampArray.getLampDetails !== 'function') return { ok: false, error: 'Esta compilación no incluye el inspector LampArray nativo.' };
+  try { return await nativeLampArray.getLampDetails(); }
+  catch (error) { return { ok: false, error: error?.message || String(error) }; }
+}
+async function setG203LampColorForIndex(index, hex) {
+  if (!nativeLampArray || typeof nativeLampArray.setColorForIndex !== 'function') return { ok: false, error: 'El control individual LampArray no está disponible.' };
+  if (!Number.isInteger(index) || index < 0) return { ok: false, error: 'Índice de lámpara inválido.' };
+  if (!/^#?[0-9a-fA-F]{6}$/.test(String(hex || ''))) return { ok: false, error: 'Color inválido; usá #RRGGBB.' };
+  try { return await nativeLampArray.setColorForIndex(index, String(hex)); }
+  catch (error) { return { ok: false, error: error?.message || String(error) }; }
+}
+async function setG203LampArrayUniformColor(hex) {
+  if (!nativeLampArray || typeof nativeLampArray.setColor !== 'function') return { ok: false, error: 'LampArray nativo no está disponible.' };
+  if (!/^#?[0-9a-fA-F]{6}$/.test(String(hex || ''))) return { ok: false, error: 'Color inválido; usá #RRGGBB.' };
+  try { return await nativeLampArray.setColor(String(hex)); }
+  catch (error) { return { ok: false, error: error?.message || String(error) }; }
+}
+module.exports = { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb, getG203LampDetails, setG203LampColorForIndex, setG203LampArrayUniformColor };
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
