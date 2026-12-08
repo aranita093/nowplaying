@@ -19,6 +19,9 @@ jobs:
       - name: Install dependencies
         working-directory: overlay
         run: npm install --no-audit --no-fund
+      - name: Build native LampArray bridge
+        working-directory: overlay
+        run: npm run build:native
       - name: Create temporary test signing certificate
         shell: pwsh
         run: |
