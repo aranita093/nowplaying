@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feature/lamparray-ambient-support
+      - diagnostic/lamp-array-msix-logging
     paths:
       - 'overlay/**'
       - '.github/workflows/build-lamparray-msix.yml'
