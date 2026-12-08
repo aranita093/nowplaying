@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <mutex>
 
 using namespace winrt;
 using namespace Windows::Devices::Enumeration;
@@ -14,6 +15,12 @@ using namespace Windows::Devices::Lights;
 using namespace Windows::UI;
 
 namespace {
+// Keep one LampArray reference alive for the lifetime of the app process.
+// Releasing the WinRT object after every SetColor call allowed Windows'
+// Dynamic Lighting effect to immediately take over again.
+std::mutex g_lampArrayMutex;
+LampArray g_cachedLampArray{ nullptr };
+
 struct ApartmentScope {
   ApartmentScope() { winrt::init_apartment(winrt::apartment_type::multi_threaded); }
   ~ApartmentScope() { winrt::uninit_apartment(); }
@@ -31,36 +38,51 @@ class LampArrayWorker final : public Napi::AsyncWorker {
   void Execute() override {
     try {
       ApartmentScope apartment;
-      auto devices = DeviceInformation::FindAllAsync(LampArray::GetDeviceSelector()).get();
-      for (const auto& info : devices) {
-        auto lamp = LampArray::FromIdAsync(info.Id()).get();
-        if (lamp.HardwareVendorId() != 0x046D || lamp.HardwareProductId() != 0xC092) {
-          continue;
-        }
+      // Serialize enumeration, cached-object access and SetColor across workers.
+      std::lock_guard<std::mutex> lock(g_lampArrayMutex);
 
-        found_ = true;
-        connected_ = lamp.IsConnected();
-        enabled_ = lamp.IsEnabled();
-        available_ = lamp.IsAvailable();
-        lampCount_ = lamp.LampCount();
-        deviceName_ = winrt::to_string(info.Name());
+      if (g_cachedLampArray && !g_cachedLampArray.IsConnected()) {
+        g_cachedLampArray = nullptr;
+      }
 
-        if (apply_) {
-          if (!connected_) {
-            reason_ = "El G203 aparece desconectado para LampArray.";
-          } else if (!available_) {
-            reason_ = "Windows todavía no concedió el control LampArray a NowPlaying.";
-          } else if (!enabled_) {
-            reason_ = "LampArray está deshabilitado en Windows.";
-          } else {
-            const Color color{ 255, red_, green_, blue_ };
-            lamp.SetColor(color);
-            applied_ = true;
+      if (!g_cachedLampArray) {
+        auto devices = DeviceInformation::FindAllAsync(LampArray::GetDeviceSelector()).get();
+        for (const auto& info : devices) {
+          auto lamp = LampArray::FromIdAsync(info.Id()).get();
+          if (lamp.HardwareVendorId() != 0x046D || lamp.HardwareProductId() != 0xC092) {
+            continue;
           }
+          g_cachedLampArray = lamp;
+          deviceName_ = winrt::to_string(info.Name());
+          break;
         }
+      }
+
+      if (!g_cachedLampArray) {
+        reason_ = "No se encontró el Logitech G203 (046D:C092) mediante LampArray.";
         return;
       }
-      reason_ = "No se encontró el Logitech G203 (046D:C092) mediante LampArray.";
+
+      found_ = true;
+      connected_ = g_cachedLampArray.IsConnected();
+      enabled_ = g_cachedLampArray.IsEnabled();
+      available_ = g_cachedLampArray.IsAvailable();
+      lampCount_ = g_cachedLampArray.LampCount();
+
+      if (apply_) {
+        if (!connected_) {
+          reason_ = "El G203 aparece desconectado para LampArray.";
+          g_cachedLampArray = nullptr;
+        } else if (!available_) {
+          reason_ = "Windows todavía no concedió el control LampArray a NowPlaying.";
+        } else if (!enabled_) {
+          reason_ = "LampArray está deshabilitado en Windows.";
+        } else {
+          const Color color{ 255, red_, green_, blue_ };
+          g_cachedLampArray.SetColor(color);
+          applied_ = true;
+        }
+      }
     } catch (const winrt::hresult_error& error) {
       SetError("WinRT 0x" + std::to_string(static_cast<uint32_t>(error.code())) + ": " + winrt::to_string(error.message()));
     } catch (const std::exception& error) {
@@ -69,7 +91,6 @@ class LampArrayWorker final : public Napi::AsyncWorker {
       SetError("Error nativo desconocido al acceder a LampArray.");
     }
   }
-
   void OnOK() override {
     Napi::Env env = Env();
     Napi::Object result = Napi::Object::New(env);
