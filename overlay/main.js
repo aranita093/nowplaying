@@ -6,6 +6,15 @@ const { execFile, spawn } = require('child_process');
 const { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb } = require('./rgb-sync');
 const { autoUpdater } = require('electron-updater');
 
+// La compilación MSIX de prueba debe poder convivir con la instalación normal.
+// Electron deriva el mutex de instancia única de userData; aislarlo evita que
+// la copia empaquetada se cierre al detectar el NowPlaying instalado.
+const isLampArrayMsixTest = process.execPath.toLowerCase().includes('\\\\windowsapps\\\\') &&
+  process.execPath.toLowerCase().includes('lamparraytest');
+if (isLampArrayMsixTest) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'NowPlayingOverlay-LampArrayTest'));
+}
+
 const gotLock = app.requestSingleInstanceLock();
 
 let cfg = {};
