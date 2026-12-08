@@ -835,17 +835,18 @@ button:disabled{opacity:.4;cursor:not-allowed}
     return { r: Math.round(r / w), g: Math.round(g / w), b: Math.round(b / w), kind };
   }
 /* @cover-color:end */
+  const coverColorCache = new Map();
   function dominant(url) {
-    const neutral = { r: 128, g: 128, b: 128, h: 0, s: 0, l: .502 };
-    return new Promise(res => {
-      if (!url) return res(neutral);
+    const neutral = { r: 128, g: 128, b: 128, h: 0, s: 0, l: .502, kind: 'gris' };
+    if (!url) return Promise.resolve(neutral);
+    if (coverColorCache.has(url)) return coverColorCache.get(url);
+    const job = new Promise(res => {
       const im = new Image();
       im.crossOrigin = 'anonymous';
       im.onerror = () => res(neutral);
       im.onload = () => {
         try {
-          // 32x32 alcanza para una portada y mantiene bajo el costo en equipos modestos (1024 píxeles, una vez por canción).
-          // La calidad 'high' promedia al reducir: con la reducción rápida un detalle chico puede quedar sobrerrepresentado.
+          // 32x32: análisis liviano y reutilizable entre precarga y cambio de canción.
           const N = 32, c = document.createElement('canvas');
           c.width = c.height = N;
           const x = c.getContext('2d', { willReadFrequently: true });
@@ -860,6 +861,10 @@ button:disabled{opacity:.4;cursor:not-allowed}
       };
       im.src = url;
     });
+    coverColorCache.set(url, job);
+    // Caché acotada para no acumular portadas indefinidamente.
+    if (coverColorCache.size > 12) coverColorCache.delete(coverColorCache.keys().next().value);
+    return job;
   }
   function rgbHex(color) {
     return '#' + [color.r, color.g, color.b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
@@ -1150,6 +1155,10 @@ button:disabled{opacity:.4;cursor:not-allowed}
       if (!r.ok) { nextText = ''; return; }
       const j = await r.json(), n = j.queue && j.queue[0];
       nextText = n ? n.name + (n.artists && n.artists.length ? ' – ' + n.artists.map(a => a.name).join(', ') : (n.show ? ' – ' + n.show.name : '')) : '';
+      // Precargar la portada y calcular su color mientras sigue sonando la canción actual.
+      const nextImages = (n && (n.album?.images || n.images)) || [];
+      const nextCover = (nextImages[1] || nextImages[0] || {}).url || '';
+      if (nextCover) dominant(nextCover).then(color => colorDiagnostic('next-color-preloaded', { hex: rgbHex(color), image: String(nextCover).slice(0, 160) }));
     } catch (e) { nextText = ''; }
   }
 
