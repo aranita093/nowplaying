@@ -6,7 +6,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish never"
+    "dist": "electron-builder --win --publish never",
+    "dist:appx": "electron-builder --win appx --x64"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -49,7 +50,27 @@
     ],
     "portable": {
       "artifactName": "${productName}.${version}.${ext}"
-    }
+    },
+    "appx": {
+      "identityName": "Aranita093.NowPlayingOverlay.LampArrayTest",
+      "applicationId": "NowPlayingOverlay",
+      "publisher": "CN=Aranita093",
+      "publisherDisplayName": "Aranita093",
+      "displayName": "NowPlaying LampArray Test",
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.22631.0",
+      "artifactName": "NowPlayingOverlay-LampArray-${version}.${ext}"
+    },
+    "appxManifestCreated": "scripts/inject-lamparray-extension.js",
+    "extraFiles": [
+      {
+        "from": "public",
+        "to": "public",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
   },
   "dependencies": {
     "electron-updater": "^6.6.2"
