@@ -75,7 +75,8 @@
           "**/*"
         ]
       }
-    ]
+    ],
+    "npmRebuild": false
   },
   "dependencies": {
     "electron-updater": "^6.6.2"
