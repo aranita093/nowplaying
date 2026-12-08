@@ -76,7 +76,10 @@
         ]
       }
     ],
-    "npmRebuild": false
+    "npmRebuild": false,
+    "asarUnpack": [
+      "lamp_array.node"
+    ]
   },
   "dependencies": {
     "electron-updater": "^6.6.2"
