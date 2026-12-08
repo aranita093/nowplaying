@@ -443,5 +443,3 @@ async function setG203LampArrayUniformColor(hex) {
   catch (error) { return { ok: false, error: error?.message || String(error) }; }
 }
 module.exports = { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb, getG203LampDetails, setG203LampColorForIndex, setG203LampArrayUniformColor };
-
-[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
