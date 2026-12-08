@@ -2,7 +2,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dia
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb } = require('./rgb-sync');
 const { autoUpdater } = require('electron-updater');
 
@@ -35,8 +35,106 @@ function runAccentPowerShell(script) {
   ));
 }
 async function readWindowsAccent() {
-  const script = "$d='HKCU:\\Software\\Microsoft\\Windows\\DWM';$p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';$e='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent';$dv=Get-ItemProperty -LiteralPath $d -ErrorAction SilentlyContinue;$pv=Get-ItemProperty -LiteralPath $p -ErrorAction SilentlyContinue;$ev=Get-ItemProperty -LiteralPath $e -ErrorAction SilentlyContinue;$o=[ordered]@{accent=$null;menu=$null;prevalence=$null;personalizePrevalence=$null;explorerMenu=$null;startMenu=$null;palette=$null};foreach($pair in @(@('accent',$dv,'AccentColor'),@('menu',$dv,'AccentColorMenu'),@('prevalence',$dv,'ColorPrevalence'),@('personalizePrevalence',$pv,'ColorPrevalence'),@('explorerMenu',$ev,'AccentColorMenu'),@('startMenu',$ev,'StartColorMenu'),@('palette',$ev,'AccentPalette'))){$n=$pair[0];$obj=$pair[1];$prop=$pair[2];if($null -ne $obj -and $obj.PSObject.Properties[$prop]){$v=$obj.$prop;if($v -is [byte[]]){$o[$n]=[Convert]::ToBase64String($v)}else{$o[$n]=[string]$v}}};$o|ConvertTo-Json -Compress";
+  const script = "$d='HKCU:\\Software\\Microsoft\\Windows\\DWM';$p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';$e='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent';$dv=Get-ItemProperty -LiteralPath $d -ErrorAction SilentlyContinue;$pv=Get-ItemProperty -LiteralPath $p -ErrorAction SilentlyContinue;$ev=Get-ItemProperty -LiteralPath $e -ErrorAction SilentlyContinue;$cv=Get-ItemProperty -LiteralPath 'HKCU:\\Control Panel\\Desktop' -ErrorAction SilentlyContinue;$o=[ordered]@{accent=$null;menu=$null;prevalence=$null;personalizePrevalence=$null;explorerMenu=$null;startMenu=$null;palette=$null;autoColorization=$null};foreach($pair in @(@('accent',$dv,'AccentColor'),@('menu',$dv,'AccentColorMenu'),@('prevalence',$dv,'ColorPrevalence'),@('personalizePrevalence',$pv,'ColorPrevalence'),@('explorerMenu',$ev,'AccentColorMenu'),@('startMenu',$ev,'StartColorMenu'),@('palette',$ev,'AccentPalette'),@('autoColorization',$cv,'AutoColorization'))){$n=$pair[0];$obj=$pair[1];$prop=$pair[2];if($null -ne $obj -and $obj.PSObject.Properties[$prop]){$v=$obj.$prop;if($v -is [byte[]]){$o[$n]=[Convert]::ToBase64String($v)}else{$o[$n]=[string]$v}}};$o|ConvertTo-Json -Compress";
   return JSON.parse(await runAccentPowerShell(script));
+}
+// Escritor persistente del acento de Windows. El método anterior lanzaba un PowerShell nuevo por canción
+// y compilaba C# con Add-Type cada vez (lento en un Celeron, con un tiempo máximo de 12 s): si se cortaba,
+// el Registro quedaba escrito pero el aviso que repinta la barra de tareas nunca llegaba.
+// Acá el tipo se compila UNA vez y cada pedido escribe el Registro y avisa a Windows en el acto.
+const ACCENT_WORKER_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
+$d='HKCU:\Software\Microsoft\Windows\DWM'; $p='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $e='HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent'; $c='HKCU:\Control Panel\Desktop'
+foreach($k in @($d,$p,$e)){ if(!(Test-Path $k)){ New-Item -Path $k -Force | Out-Null } }
+Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport("user32.dll",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);[DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]public static extern IntPtr FindWindow(string lpClassName,string lpWindowName);}'
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  try {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $req = ConvertFrom-Json -InputObject $line
+    $v = [uint32]$req.value
+    New-ItemProperty -LiteralPath $d -Name AccentColor -PropertyType DWord -Force -Value $v | Out-Null
+    New-ItemProperty -LiteralPath $d -Name AccentColorMenu -PropertyType DWord -Force -Value $v | Out-Null
+    New-ItemProperty -LiteralPath $d -Name ColorPrevalence -PropertyType DWord -Force -Value 1 | Out-Null
+    New-ItemProperty -LiteralPath $p -Name ColorPrevalence -PropertyType DWord -Force -Value 1 | Out-Null
+    New-ItemProperty -LiteralPath $e -Name AccentColorMenu -PropertyType DWord -Force -Value $v | Out-Null
+    New-ItemProperty -LiteralPath $e -Name StartColorMenu -PropertyType DWord -Force -Value $v | Out-Null
+    $pal = [Convert]::FromBase64String([string]$req.palette)
+    New-ItemProperty -LiteralPath $e -Name AccentPalette -PropertyType Binary -Force -Value $pal | Out-Null
+    if ($req.autoOff) { New-ItemProperty -LiteralPath $c -Name AutoColorization -PropertyType DWord -Force -Value ([uint32]0) | Out-Null }
+    $r = [UIntPtr]::Zero
+    $taskbar = [NpThemeBroadcast]::FindWindow('Shell_TrayWnd', $null)
+    if ($taskbar -eq [IntPtr]::Zero) { throw 'No se encontró la ventana de la barra de tareas (Shell_TrayWnd).' }
+    $taskbarSent = [NpThemeBroadcast]::SendMessageTimeout($taskbar, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 1000, [ref]$r)
+    if ($taskbarSent -eq [IntPtr]::Zero) { $win32 = [Runtime.InteropServices.Marshal]::GetLastWin32Error(); throw ('La barra de tareas no confirmó WM_SETTINGCHANGE (Win32=' + $win32 + ').') }
+    $broadcastSent = [NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 300, [ref]$r)
+    $sw.Stop()
+    [Console]::Out.WriteLine('OK|' + $req.id + '|' + $sw.ElapsedMilliseconds + '|' + $taskbarSent.ToInt64() + '|' + $broadcastSent.ToInt64())
+  } catch {
+    [Console]::Out.WriteLine('ERR|' + $req.id + '|' + ($_.Exception.Message -replace '[\r\n]+', ' '))
+  }
+}`;
+let accentWorker = null;
+let accentSeq = 0;
+const accentPending = new Map();
+function stopAccentWorker(error) {
+  if (!accentWorker) return;
+  const proc = accentWorker;
+  accentWorker = null;
+  for (const [id, pending] of accentPending) {
+    clearTimeout(pending.timer);
+    pending.reject(error || new Error('El escritor del acento de Windows se cerró.'));
+    accentPending.delete(id);
+  }
+  try { proc.kill(); } catch (e) {}
+}
+function ensureAccentWorker() {
+  if (accentWorker && !accentWorker.killed) return accentWorker;
+  const encoded = Buffer.from(ACCENT_WORKER_SCRIPT, 'utf16le').toString('base64');
+  const proc = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+    windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']
+  });
+  accentWorker = proc;
+  let output = '';
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', chunk => {
+    output += chunk;
+    let index;
+    while ((index = output.indexOf('\n')) >= 0) {
+      const line = output.slice(0, index).trim();
+      output = output.slice(index + 1);
+      if (!line) continue;
+      const parts = line.split('|');
+      const pending = accentPending.get(parts[1]);
+      if (!pending) continue;
+      clearTimeout(pending.timer);
+      accentPending.delete(parts[1]);
+      if (parts[0] === 'OK') pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null });
+      else pending.reject(new Error(parts.slice(2).join('|') || 'Error escribiendo el acento.'));
+    }
+  });
+  proc.stderr.on('data', () => {});
+  proc.stdin.on('error', () => {});
+  proc.on('error', error => { if (accentWorker === proc) stopAccentWorker(error); });
+  proc.on('close', code => { if (accentWorker === proc) stopAccentWorker(new Error('El escritor del acento terminó (' + code + ').')); });
+  return proc;
+}
+function writeAccentWithWorker(payload) {
+  return new Promise((resolve, reject) => {
+    let proc;
+    try { proc = ensureAccentWorker(); } catch (error) { reject(error); return; }
+    const id = String(++accentSeq);
+    // El primer pedido espera además la compilación inicial del tipo.
+    const timer = setTimeout(() => {
+      accentPending.delete(id);
+      reject(new Error('Windows tardó demasiado en aplicar el acento.'));
+    }, 15000);
+    accentPending.set(id, { resolve, reject, timer });
+    proc.stdin.write(JSON.stringify({ id, ...payload }) + '\n', error => {
+      if (!error) return;
+      clearTimeout(timer);
+      accentPending.delete(id);
+      reject(error);
+    });
+  });
 }
 async function applyWindowsAccent(hex) {
   const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
@@ -46,8 +144,22 @@ async function applyWindowsAccent(hex) {
   const palette = Array.from({ length: 8 }, () => [b, g, r, 255]).flat();
   const paletteLiteral = palette.join(',');
   const script = "$d='HKCU:\\Software\\Microsoft\\Windows\\DWM';$p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';$e='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent';foreach($k in @($d,$p,$e)){if(!(Test-Path $k)){New-Item -Path $k -Force|Out-Null}};$v="+abgr+";New-ItemProperty -LiteralPath $d -Name AccentColor -PropertyType DWord -Force -Value $v|Out-Null;New-ItemProperty -LiteralPath $d -Name AccentColorMenu -PropertyType DWord -Force -Value $v|Out-Null;New-ItemProperty -LiteralPath $d -Name ColorPrevalence -PropertyType DWord -Force -Value 1|Out-Null;New-ItemProperty -LiteralPath $p -Name ColorPrevalence -PropertyType DWord -Force -Value 1|Out-Null;New-ItemProperty -LiteralPath $e -Name AccentColorMenu -PropertyType DWord -Force -Value $v|Out-Null;New-ItemProperty -LiteralPath $e -Name StartColorMenu -PropertyType DWord -Force -Value $v|Out-Null;$palette=[byte[]]@("+paletteLiteral+");New-ItemProperty -LiteralPath $e -Name AccentPalette -PropertyType Binary -Force -Value $palette|Out-Null;Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport(\"user32.dll\",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);}';$r=[UIntPtr]::Zero;[NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff,0x001A,[UIntPtr]::Zero,'ImmersiveColorSet',2,1500,[ref]$r)|Out-Null";
-  await runAccentPowerShell(script);
+  // Desactivar "elegir el acento desde el fondo" solo si ya quedó respaldado el valor original
+  // (así se puede restaurar). Si no, Windows podría reemplazar nuestro color por el del fondo de pantalla.
+  const autoOff = !!(cfg.windowsAccentBackup && Object.prototype.hasOwnProperty.call(cfg.windowsAccentBackup, 'autoColorization'));
+  const startedAt = Date.now();
+  let method = 'persistent-worker';
+  let workerResult = null;
+  try {
+    workerResult = await writeAccentWithWorker({ value: abgr, palette: Buffer.from(palette).toString('base64'), autoOff });
+  } catch (workerError) {
+    method = 'fallback-powershell';
+    console.warn('[Windows Accent] Falló el escritor persistente; se usa el método de un solo uso:', workerError);
+    stopAccentWorker(workerError);
+    await runAccentPowerShell(script);
+  }
   cfg.windowsAccentLast = '#'+raw.toUpperCase(); save();
+  return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, totalMs: Date.now() - startedAt };
 }
 // Windows puede tardar varios segundos en aplicar el acento. Serializamos los cambios
 // y conservamos solamente el más reciente pendiente para que una canción vieja
@@ -69,8 +181,8 @@ async function drainWindowsAccentQueue() {
       const current = queuedWindowsAccent;
       queuedWindowsAccent = null;
       try {
-        await applyWindowsAccent(current.hex);
-        current.resolve({ ok: true });
+        const applied = await applyWindowsAccent(current.hex);
+        current.resolve({ ok: true, ...applied });
       } catch (error) {
         current.reject(error);
       }
@@ -85,7 +197,7 @@ async function restoreWindowsAccent() {
   const backup = cfg.windowsAccentBackup;
   if (!backup) return;
   const encodedBackup = JSON.stringify(JSON.stringify(backup));
-  const script = "$b="+encodedBackup+"|ConvertFrom-Json;$d='HKCU:\\Software\\Microsoft\\Windows\\DWM';$p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';$e='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent';foreach($k in @($d,$p,$e)){if(!(Test-Path $k)){New-Item -Path $k -Force|Out-Null}};foreach($pair in @(@($d,'AccentColor','accent'),@($d,'AccentColorMenu','menu'),@($d,'ColorPrevalence','prevalence'),@($p,'ColorPrevalence','personalizePrevalence'),@($e,'AccentColorMenu','explorerMenu'),@($e,'StartColorMenu','startMenu'))){$key=[string]$pair[2];if($b.PSObject.Properties[$key]){$v=$b.$key;if($null -eq $v){Remove-ItemProperty -LiteralPath $pair[0] -Name $pair[1] -ErrorAction SilentlyContinue}else{New-ItemProperty -LiteralPath $pair[0] -Name $pair[1] -PropertyType DWord -Force -Value ([uint32]$v)|Out-Null}}};if($b.PSObject.Properties['palette']){if($null -eq $b.palette){Remove-ItemProperty -LiteralPath $e -Name AccentPalette -ErrorAction SilentlyContinue}else{$bytes=[Convert]::FromBase64String([string]$b.palette);New-ItemProperty -LiteralPath $e -Name AccentPalette -PropertyType Binary -Force -Value $bytes|Out-Null}};Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport(\"user32.dll\",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);}';$r=[UIntPtr]::Zero;[NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff,0x001A,[UIntPtr]::Zero,'ImmersiveColorSet',2,1500,[ref]$r)|Out-Null";
+  const script = "$b="+encodedBackup+"|ConvertFrom-Json;$c='HKCU:\\Control Panel\\Desktop';$d=\'HKCU:\\Software\\Microsoft\\Windows\\DWM';$p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';$e='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent';foreach($k in @($d,$p,$e)){if(!(Test-Path $k)){New-Item -Path $k -Force|Out-Null}};foreach($pair in @(@($d,'AccentColor','accent'),@($d,'AccentColorMenu','menu'),@($d,'ColorPrevalence','prevalence'),@($p,'ColorPrevalence','personalizePrevalence'),@($e,'AccentColorMenu','explorerMenu'),@($e,'StartColorMenu','startMenu'),@($c,'AutoColorization','autoColorization'))){$key=[string]$pair[2];if($b.PSObject.Properties[$key]){$v=$b.$key;if($null -eq $v){Remove-ItemProperty -LiteralPath $pair[0] -Name $pair[1] -ErrorAction SilentlyContinue}else{New-ItemProperty -LiteralPath $pair[0] -Name $pair[1] -PropertyType DWord -Force -Value ([uint32]$v)|Out-Null}}};if($b.PSObject.Properties['palette']){if($null -eq $b.palette){Remove-ItemProperty -LiteralPath $e -Name AccentPalette -ErrorAction SilentlyContinue}else{$bytes=[Convert]::FromBase64String([string]$b.palette);New-ItemProperty -LiteralPath $e -Name AccentPalette -PropertyType Binary -Force -Value $bytes|Out-Null}};Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport(\"user32.dll\",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);}';$r=[UIntPtr]::Zero;[NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff,0x001A,[UIntPtr]::Zero,'ImmersiveColorSet',2,1500,[ref]$r)|Out-Null";
   await runAccentPowerShell(script);
   cfg.windowsAccentEnabled = false; cfg.windowsAccentBackup = null; save();
 }
@@ -314,11 +426,11 @@ ipcMain.handle('np:windows-accent', async (e, hex) => {
   try {
     const accentResult = await queueWindowsAccent(String(hex || ''));
     if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || '') }) + '\\n', 'utf8'); } catch (error) {}
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, totalMs: accentResult.totalMs }) + '\n', 'utf8'); } catch (error) {}
     return { ok: true };
   } catch (error) {
     console.warn('[Windows Accent] No se pudo aplicar el color:', error);
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-failed', hex: String(hex || ''), error: error?.message || String(error) }) + '\\n', 'utf8'); } catch (writeError) {}
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-failed', hex: String(hex || ''), error: error?.message || String(error) }) + '\n', 'utf8'); } catch (writeError) {}
     return { ok: false, error: error?.message || String(error) };
   }
 });
@@ -327,7 +439,7 @@ ipcMain.handle('np:color:diagnostic', (e, data) => {
   if (!fromOverlay(e)) return false;
   try {
     const entry = { time: new Date().toISOString(), source: 'renderer', ...(data && typeof data === 'object' ? data : {}) };
-    fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify(entry) + '\\n', 'utf8');
+    fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify(entry) + '\n', 'utf8');
     return true;
   } catch (error) {
     console.warn('[Color Debug] No se pudo guardar el diagnóstico:', error);
@@ -675,7 +787,7 @@ if (!gotLock) {
   app.setAppUserModelId('com.elpibearanita.nowplaying');
   app.on('second-instance', () => { if (win && !win.isDestroyed()) win.showInactive(); else openSettings(); });
   app.on('window-all-closed', () => { /* sigue vivo en la bandeja */ });
-  app.on('before-quit', shutdownRgb);
+  app.on('before-quit', () => { shutdownRgb(); stopAccentWorker(); });
   load();
   if (cfg.nogpu) app.disableHardwareAcceleration();
   app.whenReady().then(() => {
