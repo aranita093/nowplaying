@@ -34,7 +34,7 @@ jobs:
         working-directory: overlay
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npm run dist:appx -- -c.win.sign=false
+        run: npm run dist:appx
       - name: Sign AppX with Windows SDK SignTool
         shell: pwsh
         run: |
