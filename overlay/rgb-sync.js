@@ -291,9 +291,9 @@ async function refreshDynamicLightingControl(target) {
     "$globalValue = (Get-ItemProperty -LiteralPath $globalKey -Name AmbientLightingEnabled -ErrorAction SilentlyContinue).AmbientLightingEnabled",
     "$deviceValue = (Get-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -ErrorAction SilentlyContinue).AmbientLightingEnabled",
     "if (($null -ne $globalValue -and [int]$globalValue -eq 0) -or ($null -ne $deviceValue -and [int]$deviceValue -eq 0)) { Write-Output 'SKIPPED_USER_DISABLED'; exit 0 }",
-    "Set-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -Type DWord -Value 0",
+    "Set-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -Value 0",
     "Start-Sleep -Milliseconds 350",
-    "Set-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -Type DWord -Value 1",
+    "Set-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -Value 1",
     "Write-Output 'DEVICE_REACTIVATED'"
   ].join('\\n');
   const output = (await run('powershell.exe', powershellEncodedArgs(script))).trim();
