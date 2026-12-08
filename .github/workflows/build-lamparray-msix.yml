@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - diagnostic/lamp-array-msix-logging
+      - diagnostic/lamp-array-v3
     paths:
       - 'overlay/**'
       - '.github/workflows/build-lamparray-msix.yml'
