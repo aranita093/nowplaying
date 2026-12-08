@@ -779,6 +779,62 @@ button:disabled{opacity:.4;cursor:not-allowed}
     };
     return '#' + f(0) + f(8) + f(4);
   }
+/* @cover-color:start */
+  // Elige el color más representativo de una portada a partir de píxeles RGBA (función pura, sin DOM).
+  // 1) Cada píxel se clasifica: cromático (tiene tono) o neutro (negro / gris / blanco).
+  // 2) Los cromáticos se acumulan en un histograma de 36 tonos (10° c/u). Se busca la "familia" de tono
+  //    con más peso en una ventana de ±35°: azul + violeta suman juntos, y un detalle amarillo chico no gana.
+  // 3) Los neutros compiten como tres grupos propios (oscuro / medio / claro): no se ignoran.
+  // 4) El color final es el promedio RGB ponderado del grupo ganador (no de un bin suelto).
+  function pickCoverColor(px) {
+    const HB = 36, WIN = 3, DARK_FLOOR = .22;
+    const hw = new Float64Array(HB), hr = new Float64Array(HB), hg = new Float64Array(HB), hbl = new Float64Array(HB);
+    const nw = [0, 0, 0], nr = [0, 0, 0], ng = [0, 0, 0], nb = [0, 0, 0];
+    let counted = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 200) continue;
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, chroma = d / 255;
+      const luma = .2126 * r + .7152 * g + .0722 * b;
+      // Peso por oscuridad según el canal más alto (no el luma): un azul o violeta saturado
+      // tiene luma bajo pero NO es oscuro, y no debe pesar como un negro.
+      // Los negros cuentan, pero pesan poco; blancos y grises pesan normal.
+      const dw = mx < 24 ? DARK_FLOOR : DARK_FLOOR + (1 - DARK_FLOOR) * Math.min(1, (mx - 24) / 96);
+      counted++;
+      if (chroma >= .14) {
+        let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        h *= 60; if (h < 0) h += 360;
+        const bin = Math.floor(h / 10) % HB;
+        // Un color vivo representa más a la portada que uno apagado del mismo tamaño.
+        const w = dw * (.75 + .75 * Math.min(1, chroma / .5));
+        hw[bin] += w; hr[bin] += w * r; hg[bin] += w * g; hbl[bin] += w * b;
+      } else {
+        const k = luma < 64 ? 0 : luma > 190 ? 2 : 1;
+        nw[k] += dw; nr[k] += dw * r; ng[k] += dw * g; nb[k] += dw * b;
+      }
+    }
+    if (!counted) return null;
+    // Centro de la familia: suavizado triangular para que gane el centro real y no un borde de ventana.
+    let center = 0, bestSmooth = -1;
+    for (let c = 0; c < HB; c++) {
+      let s = 0;
+      for (let k = -WIN; k <= WIN; k++) s += hw[(c + k + HB) % HB] * (WIN + 1 - Math.abs(k));
+      if (s > bestSmooth) { bestSmooth = s; center = c; }
+    }
+    let famW = 0, fr = 0, fg = 0, fb = 0;
+    for (let k = -WIN; k <= WIN; k++) {
+      const j = (center + k + HB) % HB;
+      famW += hw[j]; fr += hr[j]; fg += hg[j]; fb += hbl[j];
+    }
+    let kind = 'tono', w = famW, r = fr, g = fg, b = fb;
+    const names = ['oscuro', 'gris', 'claro'];
+    for (let k = 0; k < 3; k++) {
+      if (nw[k] > w) { kind = names[k]; w = nw[k]; r = nr[k]; g = ng[k]; b = nb[k]; }
+    }
+    if (!(w > 0)) return null;
+    return { r: Math.round(r / w), g: Math.round(g / w), b: Math.round(b / w), kind };
+  }
+/* @cover-color:end */
   function dominant(url) {
     const neutral = { r: 128, g: 128, b: 128, h: 0, s: 0, l: .502 };
     return new Promise(res => {
@@ -788,34 +844,18 @@ button:disabled{opacity:.4;cursor:not-allowed}
       im.onerror = () => res(neutral);
       im.onload = () => {
         try {
-          // 32x32 alcanza para una portada y mantiene bajo el costo en equipos modestos.
-          // Cuantizamos RGB en vez de filtrar por saturación/luminosidad: blanco, negro y grises también cuentan.
+          // 32x32 alcanza para una portada y mantiene bajo el costo en equipos modestos (1024 píxeles, una vez por canción).
+          // La calidad 'high' promedia al reducir: con la reducción rápida un detalle chico puede quedar sobrerrepresentado.
           const N = 32, c = document.createElement('canvas');
           c.width = c.height = N;
           const x = c.getContext('2d', { willReadFrequently: true });
           if (!x) return res(neutral);
+          x.imageSmoothingEnabled = true;
+          x.imageSmoothingQuality = 'high';
           x.drawImage(im, 0, 0, N, N);
-          const px = x.getImageData(0, 0, N, N).data, bins = Object.create(null);
-          for (let i = 0; i < px.length; i += 4) {
-            if (px[i + 3] < 200) continue;
-            const r = px[i], g = px[i + 1], b = px[i + 2];
-            const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-            let bin = bins[key];
-            if (!bin) bin = bins[key] = { n: 0, score: 0, r: 0, g: 0, b: 0 };
-            // Los negros cuentan, pero pesan muy poco: así no dominan una portada
-            // oscura cuando hay tonos medios o claros que sí representan su identidad.
-            // Blancos y grises siguen participando normalmente.
-            const luma = .2126 * r + .7152 * g + .0722 * b;
-            const darkWeight = luma < 24 ? .08 : .08 + .92 * Math.min(1, (luma - 24) / 96);
-            bin.n++; bin.score += darkWeight;
-            bin.r += r; bin.g += g; bin.b += b;
-          }
-          let best = null;
-          for (const key in bins) if (!best || bins[key].score > best.score) best = bins[key];
-          if (!best || !best.n) return res(neutral);
-          const r = Math.round(best.r / best.n), g = Math.round(best.g / best.n), b = Math.round(best.b / best.n);
-          const hsl = rgb2hsl(r, g, b);
-          res({ r, g, b, ...hsl });
+          const picked = pickCoverColor(x.getImageData(0, 0, N, N).data);
+          if (!picked) return res(neutral);
+          res({ r: picked.r, g: picked.g, b: picked.b, ...rgb2hsl(picked.r, picked.g, picked.b), kind: picked.kind });
         } catch (e) { res(neutral); }
       };
       im.src = url;
@@ -907,6 +947,27 @@ button:disabled{opacity:.4;cursor:not-allowed}
       sendRgb(rgbHex(autoHsl));
     }
   }
+  // Windows puede tardar o rechazar una escritura (PowerShell lento en equipos modestos).
+  // Reintentamos igual que con el mouse, pero abandonamos si ya cambió la canción.
+  async function sendWindowsAccent(hex, requestId) {
+    if (!APP || !api || !api.windowsAccent || !hex) return null;
+    let result = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (requestId !== autoRequestId) { colorDiagnostic('accent-stale', { hex, attempt }); return null; }
+      try {
+        result = await api.windowsAccent(hex);
+        if (result && result.ok) {
+          colorDiagnostic(result.superseded ? 'accent-superseded' : 'accent-ok', { hex, attempt, skipped: !!result.skipped });
+          return result;
+        }
+        colorDiagnostic('accent-rejected', { hex, attempt, error: result && result.error || 'Respuesta sin ok' });
+      } catch (error) {
+        colorDiagnostic('accent-error', { hex, attempt, error: String(error && error.message || error) });
+      }
+      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 600 * attempt));
+    }
+    return result;
+  }
   function updateAuto(url, trackId) {
     const requestId = ++autoRequestId;
     autoFor = url;
@@ -918,13 +979,11 @@ button:disabled{opacity:.4;cursor:not-allowed}
       autoHsl = color;
       setAccent();
       const hex = rgbHex(color);
-      colorDiagnostic('color-extracted', { hex, r: color.r, g: color.g, b: color.b, h: color.h, s: color.s, l: color.l, image: String(url || '').slice(0, 180) });
+      colorDiagnostic('color-extracted', { hex, kind: color.kind || '', r: color.r, g: color.g, b: color.b, h: color.h, s: color.s, l: color.l, image: String(url || '').slice(0, 180) });
       if (APP && !isPoliceTrack(cur)) sendRgb(hex);
-      if (APP && api && api.windowsAccent) {
-        api.windowsAccent(hex).then(result => {
-          colorDiagnostic(result && result.ok ? 'accent-ok' : 'accent-rejected', { hex, error: result && result.error || '' });
-        }).catch(error => colorDiagnostic('accent-error', { hex, error: String(error && error.message || error) }));
-      }
+      // El mismo hex que recibe el mouse. Sin comparación contra el color anterior: cada canción
+      // vuelve a aplicar su color (una escritura de registro es barata y evita quedar con uno viejo).
+      sendWindowsAccent(hex, requestId);
     });
   }
 
