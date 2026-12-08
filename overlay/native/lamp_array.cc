@@ -1,6 +1,4 @@
-[Reading 394 lines from start (total: 394 lines, 0 remaining)]
-
-﻿#include <napi.h>
+#include <napi.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Devices.Enumeration.h>
@@ -394,5 +392,3 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
 
 NODE_API_MODULE(lamp_array, Init)
 
-
-[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
