@@ -1,4 +1,6 @@
-<!doctype html>
+[Reading 127 lines from start (total: 127 lines, 0 remaining)]
+
+﻿<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -8,19 +10,23 @@
 *{box-sizing:border-box}body{margin:0;padding:24px;background:#111318;color:#f4f5f7;font:14px/1.45 "Segoe UI",sans-serif}
 h1{font-size:21px;margin:0 0 5px}.sub{color:#9da3ae;margin:0 0 18px}
 .panel{background:#1b1e26;border:1px solid #303541;border-radius:14px;padding:15px;margin-bottom:13px}
-#status{white-space:pre-wrap;color:#c8ced8;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap}
+#status{white-space:pre-wrap;color:#c8ced8;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 button{border:0;border-radius:9px;padding:10px 13px;background:#303746;color:white;font-weight:600;cursor:pointer}
 button.primary{background:#2688ff}button:disabled{opacity:.5;cursor:wait}
 .hint{font-size:12px;color:#929aa8;margin-top:12px}#result{min-height:20px;color:#9ed5ff;margin-top:12px}
+#lampSummary{white-space:pre-wrap;color:#c8ced8;font-size:13px;margin:12px 0}
+.lamp-row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#242a35;border:1px solid #343c4b;border-radius:10px;padding:11px;margin-top:8px}
+.lamp-info{min-width:220px;flex:1;font-size:12px;color:#d6dce6;white-space:pre-wrap}
+input[type=color]{width:42px;height:36px;padding:2px;border:1px solid #50596a;border-radius:8px;background:#242a35}
 </style>
 </head>
 <body>
 <h1>RGB Sync</h1>
-<p class="sub">Prueba directa del Logitech G203 LIGHTSYNC mediante el Registro de Windows Dynamic Lighting.</p>
+<p class="sub">Prueba del Logitech G203 LIGHTSYNC.</p>
 <div class="panel"><strong>Estado del dispositivo</strong><div id="status">Detectando G203…</div></div>
 <div class="panel">
-<strong>Prueba de color</strong>
-<p class="sub">Estos botones cambian el color del mouse y guardan la preferencia en Windows.</p>
+<strong>Prueba de color (método Dynamic Lighting)</strong>
+<p class="sub">Estos botones prueban el método de Registro de Windows que ya usa la app.</p>
 <div class="actions">
 <button class="primary" data-color="#20BFFF">Cian</button>
 <button data-color="#FF3030">Rojo</button>
@@ -30,20 +36,38 @@ button.primary{background:#2688ff}button:disabled{opacity:.5;cursor:wait}
 <div id="result"></div>
 <p class="hint">El último color elegido queda guardado como preferencia de Windows al cerrar la app.</p>
 </div>
+<div class="panel">
+<strong>Diagnóstico LampArray por lámpara</strong>
+<p class="sub">La consulta no cambia la iluminación. Las pruebas individuales son manuales y afectan solo al índice seleccionado.</p>
+<div class="actions">
+<button class="primary" id="inspectLamps">Consultar lámparas</button>
+<input type="color" id="lampColor" value="#ffffff" aria-label="Color para la prueba individual">
+<button id="restoreUniform">Restaurar color uniforme de NowPlaying</button>
+</div>
+<div id="lampSummary">Todavía no se consultaron las lámparas.</div>
+<div id="lampControls"></div>
+<div id="lampResult"></div>
+<p class="hint">Al restaurar, se reaplica el último color enviado por NowPlaying; si todavía no hay uno, se usa blanco. La prueba individual no cambia la configuración de Spotify ni la sincronización automática.</p>
+</div>
 <div class="actions"><button id="settings">Abrir Dynamic Lighting</button><button id="close">Cerrar prueba</button></div>
 <script>
 const statusEl=document.getElementById('status');
 const resultEl=document.getElementById('result');
 const buttons=[...document.querySelectorAll('[data-color]')];
+const lampSummary=document.getElementById('lampSummary');
+const lampControls=document.getElementById('lampControls');
+const lampResult=document.getElementById('lampResult');
 async function refresh(){
  statusEl.textContent='Consultando Windows…';
- const result=await window.nowplayingApp.rgbGetStatus();
- if(!result||!result.ok){statusEl.textContent=(result&&result.error)||'No se pudo consultar el dispositivo.';return;}
- const d=result.device,c=result.compatibility;
- statusEl.textContent=d.name+'\nMétodo: '+result.method+'\nVendor/Product: '+d.vendorId+' / '+d.productId+
- '\nConectado: '+(d.connected?'Sí':'No')+
- '\nDisponible para esta app: '+(d.available?'Sí':'No')+
- '\nWindows build: '+c.build+'\nControl RGB: Registro local de Windows';
+ try{
+  const result=await window.nowplayingApp.rgbGetStatus();
+  if(!result||!result.ok){statusEl.textContent=(result&&result.error)||'No se pudo consultar el dispositivo.';return;}
+  const d=result.device,c=result.compatibility;
+  statusEl.textContent=d.name+'\nMétodo: '+result.method+'\nVendor/Product: '+d.vendorId+' / '+d.productId+
+   '\nConectado: '+(d.connected?'Sí':'No')+
+   '\nDisponible para esta app: '+(d.available?'Sí':'No')+
+   '\nWindows build: '+c.build+'\nControl RGB: Registro local de Windows / LampArray nativo cuando está disponible';
+ }catch(e){statusEl.textContent=e&&e.message||String(e);}
 }
 buttons.forEach(button=>button.addEventListener('click',async()=>{
  buttons.forEach(b=>b.disabled=true);resultEl.textContent='Aplicando…';
@@ -55,9 +79,53 @@ buttons.forEach(button=>button.addEventListener('click',async()=>{
  finally{buttons.forEach(b=>b.disabled=false);}
 }));
 document.getElementById('refresh').addEventListener('click',refresh);
+document.getElementById('inspectLamps').addEventListener('click',async()=>{
+ const btn=document.getElementById('inspectLamps');btn.disabled=true;
+ lampSummary.textContent='Consultando LampArray…';lampControls.replaceChildren();lampResult.textContent='';
+ try{
+  const r=await window.nowplayingApp.rgbLampDetails();
+  if(!r||!r.ok){lampSummary.textContent=(r&&r.error)||(r&&r.reason)||'No se pudo consultar LampArray.';return;}
+  lampSummary.textContent=(r.name||'Logitech G203')+'\nLámparas detectadas: '+r.lampCount+
+   '\nConectado: '+(r.connected?'Sí':'No')+' | Disponible: '+(r.available?'Sí':'No')+' | Habilitado: '+(r.enabled?'Sí':'No')+
+   '\nBrillo global: '+Number(r.brightnessLevel).toFixed(3)+
+   '\nCaja espacial (m): X '+Number(r.boundingBox?.x||0).toFixed(4)+', Y '+Number(r.boundingBox?.y||0).toFixed(4)+', Z '+Number(r.boundingBox?.z||0).toFixed(4);
+  for(const lamp of (r.lamps||[])){
+   const row=document.createElement('div');row.className='lamp-row';
+   const info=document.createElement('div');info.className='lamp-info';
+   const p=lamp.position||{};
+   info.textContent='Índice '+lamp.index+' | Posición: ('+[p.x,p.y,p.z].map(v=>Number(v).toFixed(4)).join(', ')+') m'+
+    '\nNiveles RGB: '+lamp.redLevelCount+' / '+lamp.greenLevelCount+' / '+lamp.blueLevelCount+
+    ' | Ganancia: '+lamp.gainLevelCount+' | Purposes: '+lamp.purposes+
+    '\nBlanco más cercano admitido: '+lamp.nearestWhite;
+   const test=document.createElement('button');test.textContent='Aplicar color solo aquí';
+   test.addEventListener('click',async()=>{
+    test.disabled=true;lampResult.textContent='Aplicando al índice '+lamp.index+'…';
+    try{
+     const color=document.getElementById('lampColor').value;
+     const applied=await window.nowplayingApp.rgbSetLampColor(lamp.index,color);
+     lampResult.textContent=applied&&applied.ok?'Índice '+lamp.index+': '+applied.color+' aplicado. Color admitido más cercano: '+applied.nearestSupportedColor:((applied&&applied.reason)||(applied&&applied.error)||'No se pudo aplicar.');
+    }catch(e){lampResult.textContent=e&&e.message||String(e);}
+    finally{test.disabled=false;}
+   });
+   row.append(info,test);lampControls.append(row);
+  }
+  if(!r.lamps||!r.lamps.length)lampControls.textContent='Windows no informó índices individuales.';
+ }catch(e){lampSummary.textContent=e&&e.message||String(e);}
+ finally{btn.disabled=false;}
+});
+document.getElementById('restoreUniform').addEventListener('click',async()=>{
+ const btn=document.getElementById('restoreUniform');btn.disabled=true;lampResult.textContent='Restaurando color uniforme…';
+ try{
+  const r=await window.nowplayingApp.rgbSetUniformColor();
+  lampResult.textContent=r&&r.ok?'Color uniforme restaurado: '+(r.color||'último color de NowPlaying')+'.':((r&&r.reason)||(r&&r.error)||'No se pudo restaurar.');
+ }catch(e){lampResult.textContent=e&&e.message||String(e);}
+ finally{btn.disabled=false;}
+});
 document.getElementById('settings').addEventListener('click',()=>window.nowplayingApp.rgbOpenSettings());
 document.getElementById('close').addEventListener('click',()=>window.close());
 refresh();
 </script>
 </body>
 </html>
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
