@@ -50,6 +50,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $req = ConvertFrom-Json -InputObject $line
+    if ($req.autoOff) { New-ItemProperty -LiteralPath $c -Name AutoColorization -PropertyType DWord -Force -Value ([uint32]0) | Out-Null }
     $v = [uint32]$req.value
     New-ItemProperty -LiteralPath $d -Name AccentColor -PropertyType DWord -Force -Value $v | Out-Null
     New-ItemProperty -LiteralPath $d -Name AccentColorMenu -PropertyType DWord -Force -Value $v | Out-Null
@@ -93,7 +94,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
     $pal = $colors.ToArray()
     New-ItemProperty -LiteralPath $e -Name AccentPalette -PropertyType Binary -Force -Value $pal | Out-Null
-    if ($req.autoOff) { New-ItemProperty -LiteralPath $c -Name AutoColorization -PropertyType DWord -Force -Value ([uint32]0) | Out-Null }
     $r = [UIntPtr]::Zero
     $taskbar = [NpThemeBroadcast]::FindWindow('Shell_TrayWnd', $null)
     $taskbarSent = [IntPtr]::Zero
