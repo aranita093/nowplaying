@@ -62,12 +62,17 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     if ($req.autoOff) { New-ItemProperty -LiteralPath $c -Name AutoColorization -PropertyType DWord -Force -Value ([uint32]0) | Out-Null }
     $r = [UIntPtr]::Zero
     $taskbar = [NpThemeBroadcast]::FindWindow('Shell_TrayWnd', $null)
-    if ($taskbar -eq [IntPtr]::Zero) { throw 'No se encontró la ventana de la barra de tareas (Shell_TrayWnd).' }
-    $taskbarSent = [NpThemeBroadcast]::SendMessageTimeout($taskbar, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 1000, [ref]$r)
-    if ($taskbarSent -eq [IntPtr]::Zero) { $win32 = [Runtime.InteropServices.Marshal]::GetLastWin32Error(); throw ('La barra de tareas no confirmó WM_SETTINGCHANGE (Win32=' + $win32 + ').') }
-    $broadcastSent = [NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 300, [ref]$r)
+    $taskbarSent = [IntPtr]::Zero
+    $taskbarError = 0
+    if ($taskbar -ne [IntPtr]::Zero) {
+      $taskbarSent = [NpThemeBroadcast]::SendMessageTimeout($taskbar, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 250, [ref]$r)
+      if ($taskbarSent -eq [IntPtr]::Zero) { $taskbarError = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
+    }
+    $broadcastSent = [NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 250, [ref]$r)
+    $broadcastError = 0
+    if ($broadcastSent -eq [IntPtr]::Zero) { $broadcastError = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
     $sw.Stop()
-    [Console]::Out.WriteLine('OK|' + $req.id + '|' + $sw.ElapsedMilliseconds + '|' + $taskbarSent.ToInt64() + '|' + $broadcastSent.ToInt64())
+    [Console]::Out.WriteLine('OK|' + $req.id + '|' + $sw.ElapsedMilliseconds + '|' + $taskbarSent.ToInt64() + '|' + $broadcastSent.ToInt64() + '|' + $taskbarError + '|' + $broadcastError)
   } catch {
     [Console]::Out.WriteLine('ERR|' + $req.id + '|' + ($_.Exception.Message -replace '[\r\n]+', ' '))
   }
@@ -107,7 +112,7 @@ function ensureAccentWorker() {
       if (!pending) continue;
       clearTimeout(pending.timer);
       accentPending.delete(parts[1]);
-      if (parts[0] === 'OK') pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null });
+      if (parts[0] === 'OK') pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null });
       else pending.reject(new Error(parts.slice(2).join('|') || 'Error escribiendo el acento.'));
     }
   });
@@ -159,7 +164,7 @@ async function applyWindowsAccent(hex) {
     await runAccentPowerShell(script);
   }
   cfg.windowsAccentLast = '#'+raw.toUpperCase(); save();
-  return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, totalMs: Date.now() - startedAt };
+  return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, taskbarError: workerResult?.taskbarError || null, broadcastError: workerResult?.broadcastError || null, totalMs: Date.now() - startedAt };
 }
 // Windows puede tardar varios segundos en aplicar el acento. Serializamos los cambios
 // y conservamos solamente el más reciente pendiente para que una canción vieja
@@ -426,7 +431,7 @@ ipcMain.handle('np:windows-accent', async (e, hex) => {
   try {
     const accentResult = await queueWindowsAccent(String(hex || ''));
     if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, totalMs: accentResult.totalMs }) + '\n', 'utf8'); } catch (error) {}
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, totalMs: accentResult.totalMs }) + '\n', 'utf8'); } catch (error) {}
     return { ok: true };
   } catch (error) {
     console.warn('[Windows Accent] No se pudo aplicar el color:', error);
