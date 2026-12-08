@@ -49,6 +49,38 @@ async function applyWindowsAccent(hex) {
   await runAccentPowerShell(script);
   cfg.windowsAccentLast = '#'+raw.toUpperCase(); save();
 }
+// Windows puede tardar varios segundos en aplicar el acento. Serializamos los cambios
+// y conservamos solamente el más reciente pendiente para que una canción vieja
+// nunca termine dejando la barra con un color distinto al del G203.
+let queuedWindowsAccent = null;
+let applyingWindowsAccent = false;
+function queueWindowsAccent(hex) {
+  return new Promise((resolve, reject) => {
+    if (queuedWindowsAccent) queuedWindowsAccent.resolve({ superseded: true });
+    queuedWindowsAccent = { hex, resolve, reject };
+    drainWindowsAccentQueue();
+  });
+}
+async function drainWindowsAccentQueue() {
+  if (applyingWindowsAccent) return;
+  applyingWindowsAccent = true;
+  try {
+    while (queuedWindowsAccent) {
+      const current = queuedWindowsAccent;
+      queuedWindowsAccent = null;
+      try {
+        await applyWindowsAccent(current.hex);
+        current.resolve({ ok: true });
+      } catch (error) {
+        current.reject(error);
+      }
+    }
+  } finally {
+    applyingWindowsAccent = false;
+    if (queuedWindowsAccent) drainWindowsAccentQueue();
+  }
+}
+
 async function restoreWindowsAccent() {
   const backup = cfg.windowsAccentBackup;
   if (!backup) return;
@@ -280,7 +312,8 @@ ipcMain.handle('np:windows-accent', async (e, hex) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
   if (!cfg.windowsAccentEnabled) return { ok: true, skipped: true };
   try {
-    await applyWindowsAccent(String(hex || ''));
+    const accentResult = await queueWindowsAccent(String(hex || ''));
+    if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
     try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || '') }) + '\\n', 'utf8'); } catch (error) {}
     return { ok: true };
   } catch (error) {
