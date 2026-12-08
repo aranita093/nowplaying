@@ -28,8 +28,6 @@ jobs:
           $cer = Join-Path $env:GITHUB_WORKSPACE "NowPlaying-LampArray-Test.cer"
           Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $password | Out-Null
           Export-Certificate -Cert $cert -FilePath $cer | Out-Null
-          "CSC_LINK=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "CSC_KEY_PASSWORD=np-lamparray-test-${{ github.run_id }}-${{ github.run_attempt }}" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Build AppX package
         working-directory: overlay
         env:
