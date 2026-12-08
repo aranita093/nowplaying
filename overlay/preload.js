@@ -23,5 +23,3 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   hubAction: (action, value) => ipcRenderer.invoke('np:hub:action', String(action || ''), value),
   windowsAccent: (hex, requestId) => ipcRenderer.invoke('np:windows-accent', String(hex || ''), Number(requestId) || 0)
 });
-
-[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
