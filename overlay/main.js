@@ -2,6 +2,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, dia
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const { execFile } = require('child_process');
 const { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb } = require('./rgb-sync');
 const { autoUpdater } = require('electron-updater');
 
@@ -23,6 +24,36 @@ const cfgFile = () => path.join(app.getPath('userData'), 'config.json');
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const fromOverlay = e => !!win && !win.isDestroyed() && e.sender === win.webContents;
 const fromHub = e => !!hubWin && !hubWin.isDestroyed() && e.sender === hubWin.webContents;
+
+
+function runAccentPowerShell(script) {
+  const encoded = Buffer.from(String(script), 'utf16le').toString('base64');
+  return new Promise((resolve, reject) => execFile('powershell.exe',
+    ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',encoded],
+    { encoding:'utf8', windowsHide:true, timeout:12000, maxBuffer:256*1024 },
+    (error, stdout, stderr) => error ? reject(new Error((stderr || error.message).trim())) : resolve(String(stdout || '').trim())
+  ));
+}
+async function readWindowsAccent() {
+  const script = "$p='HKCU:\\Software\\Microsoft\\Windows\\DWM';$v=Get-ItemProperty -LiteralPath $p -ErrorAction SilentlyContinue;$o=[ordered]@{accent=$null;menu=$null;prevalence=$null};if($null -ne $v){if($v.PSObject.Properties['AccentColor']){$o.accent=[string]$v.AccentColor};if($v.PSObject.Properties['AccentColorMenu']){$o.menu=[string]$v.AccentColorMenu};if($v.PSObject.Properties['ColorPrevalence']){$o.prevalence=[string]$v.ColorPrevalence}};$o|ConvertTo-Json -Compress";
+  return JSON.parse(await runAccentPowerShell(script));
+}
+async function applyWindowsAccent(hex) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!match) throw new Error('Color inválido.');
+  const raw = match[1], r=parseInt(raw.slice(0,2),16), g=parseInt(raw.slice(2,4),16), b=parseInt(raw.slice(4,6),16);
+  const abgr = (0xff000000 | (b<<16) | (g<<8) | r) >>> 0;
+  const script = "$p='HKCU:\\Software\\Microsoft\\Windows\\DWM';if(!(Test-Path $p)){New-Item -Path $p -Force|Out-Null};Set-ItemProperty -LiteralPath $p -Name AccentColor -Type DWord -Value "+abgr+";Set-ItemProperty -LiteralPath $p -Name AccentColorMenu -Type DWord -Value "+abgr+";Set-ItemProperty -LiteralPath $p -Name ColorPrevalence -Type DWord -Value 1;Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport(\"user32.dll\",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);}';$r=[UIntPtr]::Zero;[NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff,0x001A,[UIntPtr]::Zero,'ImmersiveColorSet',2,1500,[ref]$r)|Out-Null";
+  await runAccentPowerShell(script);
+  cfg.windowsAccentLast = '#'+raw.toUpperCase(); save();
+}
+async function restoreWindowsAccent() {
+  const backup = cfg.windowsAccentBackup;
+  if (!backup) return;
+  const script = "$p='HKCU:\\Software\\Microsoft\\Windows\\DWM';$b="+JSON.stringify(JSON.stringify(backup))+"|ConvertFrom-Json;if(!(Test-Path $p)){New-Item -Path $p -Force|Out-Null};foreach($n in @('AccentColor','AccentColorMenu','ColorPrevalence')){$v=$b.$n;if($null -eq $v){Remove-ItemProperty -LiteralPath $p -Name $n -ErrorAction SilentlyContinue}else{Set-ItemProperty -LiteralPath $p -Name $n -Type DWord -Value ([uint32]$v)}};Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport(\"user32.dll\",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);}';$r=[UIntPtr]::Zero;[NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff,0x001A,[UIntPtr]::Zero,'ImmersiveColorSet',2,1500,[ref]$r)|Out-Null";
+  await runAccentPowerShell(script);
+  cfg.windowsAccentEnabled = false; cfg.windowsAccentBackup = null; save();
+}
 
 function load() { try { cfg = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch (e) { cfg = {}; } }
 function save() {
@@ -315,7 +346,7 @@ function configureSystemAudioCapture() {
 }
 
 /* ---------- Acciones del Centro de control ---------- */
-ipcMain.handle('np:hub:action', async (e, action) => {
+ipcMain.handle('np:hub:action', async (e, action, value) => {
   if (!fromHub(e)) return { ok: false, error: 'Solicitud no permitida.' };
   switch (String(action || '')) {
     case 'pages': {
@@ -325,9 +356,18 @@ ipcMain.handle('np:hub:action', async (e, action) => {
         ok: true, xpUrl, connected: !!cfg.url,
         locked: !!cfg.locked, startup: !!app.getLoginItemSettings().openAtLogin,
         overlayVisible: !!win && !win.isDestroyed() && win.isVisible(),
-        version: app.getVersion(), portable: isPortableBuild()
+        version: app.getVersion(), portable: isPortableBuild(), windowsAccentEnabled: !!cfg.windowsAccentEnabled
       };
     }
+    case 'windows-accent':
+      if (cfg.windowsAccentEnabled) { await applyWindowsAccent(value); }
+      return { ok: true };
+    case 'accent-toggle':
+      if (cfg.windowsAccentEnabled) { await restoreWindowsAccent(); return { ok:true, enabled:false }; }
+      cfg.windowsAccentBackup = await readWindowsAccent();
+      cfg.windowsAccentEnabled = true; save();
+      if (cfg.windowsAccentLast) await applyWindowsAccent(cfg.windowsAccentLast);
+      return { ok:true, enabled:true };
     case 'settings': openSettings(); return { ok: true };
     case 'xp': openXpCenter(); return { ok: true };
     case 'rgb': openRgbTest(); return { ok: true };

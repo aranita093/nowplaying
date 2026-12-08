@@ -890,6 +890,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
       autoHsl = color;
       setAccent();
       if (APP && !isPoliceTrack(cur)) sendRgb(rgbHex(color));
+      if (APP && api && api.windowsAccent) api.windowsAccent(rgbHex(color)).catch(() => {});
     });
   }
 
@@ -1143,7 +1144,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
   function setTrack(j) {
     const it = j && j.item;
-    if (!it) { cur = null; return; }
+    if (!it) { cur = null; try { localStorage.removeItem(LIVE_KEY); } catch(e) {} liveTrackSignature=''; return; }
     const ep = it.type === 'episode';
     const imgs = (ep ? it.images : (it.album && it.album.images)) || [];
     cur = {
@@ -1152,9 +1153,20 @@ button:disabled{opacity:.4;cursor:not-allowed}
       img: (imgs[1] || imgs[0] || {}).url || '',
       dur: it.duration_ms, prog: j.progress_ms || 0, playing: !!j.is_playing, explicit: !ep && it.explicit === true, t: Date.now()
     };
+    try {
+      const live = { id:String(cur.id), title:cur.title, artist:cur.artist, image:cur.img, playing:cur.playing, updatedAt:Date.now() };
+      const signature = [live.id,live.title,live.artist,live.image,live.playing].join('|');
+      if (signature !== liveTrackSignature || Date.now()-liveTrackWriteAt >= 2500) {
+        localStorage.setItem(LIVE_KEY, JSON.stringify(live));
+        liveTrackSignature=signature; liveTrackWriteAt=Date.now();
+      }
+    } catch(e) {}
   }
 
   /* ---------- NowPlaying XP: registro local de escucha ---------- */
+  const LIVE_KEY = 'np_live_track_v1';
+  let liveTrackSignature = '';
+  let liveTrackWriteAt = 0;
   const XP_KEY = 'np_xp_v1';
   let xpData = (() => { try { return JSON.parse(localStorage.getItem(XP_KEY)) || {}; } catch (e) { return {}; } })();
   xpData.version = 1; xpData.totalMs = Number(xpData.totalMs) || 0; xpData.totalPlays = Number(xpData.totalPlays) || 0; xpData.xp = Number(xpData.xp) || 0;
