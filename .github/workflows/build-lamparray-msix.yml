@@ -23,6 +23,10 @@ jobs:
       - name: Install dependencies
         working-directory: overlay
         run: npm install --no-audit --no-fund
+      - name: Configure MSVC build environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
       - name: Build native LampArray bridge
         working-directory: overlay
         run: npm run build:native
