@@ -8,7 +8,7 @@ const { autoUpdater } = require('electron-updater');
 const gotLock = app.requestSingleInstanceLock();
 
 let cfg = {};
-let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, updaterWin = null, tray = null, dragTimer = null;
+let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, updaterWin = null, xpWin = null, tray = null, dragTimer = null;
 let lastSize = { w: 480, h: 240 };
 let lastRgbHex = null;
 let rgbRecoveryTimer = null;
@@ -132,6 +132,15 @@ function openLink() {
   });
   linkWin.loadFile(path.join(__dirname, 'link.html'));
   linkWin.on('closed', () => { linkWin = null; });
+}
+
+function openXpCenter() {
+  if (xpWin && !xpWin.isDestroyed()) { xpWin.show(); xpWin.focus(); return; }
+  xpWin = new BrowserWindow({ width: 1120, height: 820, minWidth: 680, minHeight: 600, autoHideMenuBar: true, backgroundColor: '#090b10', title: 'NowPlaying XP — Centro musical', show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const base = cfg.url ? new URL('arcade.html', cfg.url).toString() : 'https://aranita093.github.io/nowplaying/arcade.html';
+  xpWin.loadURL(base);
+  xpWin.once('ready-to-show', () => { if (xpWin && !xpWin.isDestroyed()) xpWin.show(); });
+  xpWin.on('closed', () => { xpWin = null; });
 }
 
 function openRgbTest() {
@@ -432,6 +441,7 @@ function buildTray() {
   const toggle = () => { if (win) { if (win.isVisible()) win.hide(); else win.showInactive(); } };
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'RGB Sync — prueba de color', click: openRgbTest },
+    { label: 'NowPlaying XP — Centro musical', click: openXpCenter },
     {
       label: 'RGB Sync — diagnóstico',
       click: async () => {
