@@ -259,7 +259,8 @@ async function applyG203Color(hex) {
   if (dword === null) return { ok: false, error: 'Color hexadecimal inválido.' };
   try {
     const target = await getRegistryTarget();
-    await writeColor(target.psKey, dword);
+    const writeResult = await writeColor(target.psKey, dword);
+    if (writeResult && writeResult.superseded) return { ok: true, superseded: true, device: target.name };
     return {
       ok: true,
       method: 'registry',
