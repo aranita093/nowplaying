@@ -274,13 +274,51 @@ async function applyG203Color(hex) {
   }
 }
 
+// Windows puede conservar la entrada PnP después de suspenderse, pero dejar
+// Dynamic Lighting sin volver a tomar el control del periférico. Actualizamos
+// únicamente el interruptor de ESTE dispositivo (nunca el global del usuario)
+// para provocar la misma reactivación que desde Configuración.
+let lastDynamicLightingRefreshAt = 0;
+async function refreshDynamicLightingControl(target) {
+  if (!target?.psKey) return { refreshed: false, reason: 'No se encontró la clave del dispositivo.' };
+  if (Date.now() - lastDynamicLightingRefreshAt < 20000) {
+    return { refreshed: false, reason: 'La iluminación ya se reactivó recientemente.' };
+  }
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "$globalKey = 'HKCU:\\Software\\Microsoft\\Lighting'",
+    "$deviceKey = '" + target.psKey.replace(/'/g, "''") + "'",
+    "$globalValue = (Get-ItemProperty -LiteralPath $globalKey -Name AmbientLightingEnabled -ErrorAction SilentlyContinue).AmbientLightingEnabled",
+    "$deviceValue = (Get-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -ErrorAction SilentlyContinue).AmbientLightingEnabled",
+    "if (($null -ne $globalValue -and [int]$globalValue -eq 0) -or ($null -ne $deviceValue -and [int]$deviceValue -eq 0)) { Write-Output 'SKIPPED_USER_DISABLED'; exit 0 }",
+    "Set-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -Type DWord -Value 0",
+    "Start-Sleep -Milliseconds 350",
+    "Set-ItemProperty -LiteralPath $deviceKey -Name AmbientLightingEnabled -Type DWord -Value 1",
+    "Write-Output 'DEVICE_REACTIVATED'"
+  ].join('\\n');
+  const output = (await run('powershell.exe', powershellEncodedArgs(script))).trim();
+  if (output !== 'DEVICE_REACTIVATED') {
+    return { refreshed: false, reason: output || 'Windows no confirmó la reactivación.' };
+  }
+  lastDynamicLightingRefreshAt = Date.now();
+  return { refreshed: true };
+}
+
 // No se abre ni se reserva LampArray. Los colores quedan como última preferencia de Windows.
 async function recoverG203Color(hex) {
   // Tras suspensión, Windows puede conservar la entrada PnP/Registro pero dejar
-  // el controlador persistente en un estado viejo. Redescubrimos el G203 y
-  // recreamos el escritor antes de volver a aplicar el último color conocido.
+  // el controlador persistente en un estado viejo. Redescubrimos el G203,
+  // reactivamos solo su control Dynamic Lighting y recreamos el escritor.
   cachedTarget = null;
   stopRegistryWriter(new Error('Reiniciando el controlador RGB tras reanudar Windows.'));
+  try {
+    const target = await getRegistryTarget();
+    const refresh = await refreshDynamicLightingControl(target);
+    if (refresh.refreshed) console.info('[RGB] Control Dynamic Lighting del G203 reactivado.');
+    else if (refresh.reason === 'SKIPPED_USER_DISABLED') console.info('[RGB] Se respetó la configuración de iluminación desactivada por el usuario.');
+  } catch (error) {
+    console.warn('[RGB] No se pudo reactivar Dynamic Lighting; se intentará aplicar el color igualmente:', error);
+  }
   return applyG203Color(hex);
 }
 
