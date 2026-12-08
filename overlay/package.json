@@ -8,7 +8,8 @@
     "start": "electron .",
     "dist": "electron-builder --win --publish never",
     "dist:appx": "electron-builder --win appx --x64 --publish never",
-    "build:native": "node-gyp rebuild --target=33.2.1 --dist-url=https://electronjs.org/headers --arch=x64 && node -e \"require('fs').copyFileSync('build/Release/lamp_array.node','lamp_array.node')\""
+    "build:native": "node-gyp rebuild --target=33.2.1 --dist-url=https://electronjs.org/headers --arch=x64 && node -e \"require('fs').copyFileSync('build/Release/lamp_array.node','lamp_array.node')\"",
+    "install": "node -e \"console.log('Native addon is built explicitly by build:native')\""
   },
   "devDependencies": {
     "electron": "^33.2.1",
