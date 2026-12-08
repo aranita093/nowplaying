@@ -8,6 +8,10 @@ on:
       - 'overlay/**'
       - '.github/workflows/build-lamparray-msix.yml'
 
+concurrency:
+  group: lamparray-msix-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-msix-test:
     runs-on: windows-latest
