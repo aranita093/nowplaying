@@ -459,7 +459,7 @@ ipcMain.handle('np:windows-accent', async (e, hex, requestId) => {
     const accentResult = await queueWindowsAccent(String(hex || ''), requestId);
     if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
     const taskbarFailed = accentResult.taskbarResult === '0';
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: taskbarFailed ? 'accent-taskbar-failed' : 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\\n', 'utf8'); } catch (error) {}
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: taskbarFailed ? 'accent-taskbar-failed' : 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\n', 'utf8'); } catch (error) {}
     if (taskbarFailed) return { ok: false, error: 'La barra de tareas no respondió después de 3 intentos.', taskbarAttempts: accentResult.taskbarAttempts, taskbarError: accentResult.taskbarError };
     return { ok: true };
   } catch (error) {
@@ -484,7 +484,7 @@ ipcMain.handle('np:rgb:apply', async (e, hex) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
   const result = await applyG203Color(hex);
   try {
-    fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: result.ok ? 'rgb-written' : 'rgb-failed', hex: String(hex || ''), result }) + '\\n', 'utf8');
+    fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: result.ok ? 'rgb-written' : 'rgb-failed', hex: String(hex || ''), result }) + '\n', 'utf8');
   } catch (error) {}
   if (result.ok) lastRgbHex = String(hex);
   return result;
