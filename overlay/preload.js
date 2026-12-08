@@ -18,5 +18,5 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   colorDiagnostic: data => ipcRenderer.invoke('np:color:diagnostic', data),
   rgbOpenSettings: () => ipcRenderer.invoke('np:rgb:settings'),
   hubAction: (action, value) => ipcRenderer.invoke('np:hub:action', String(action || ''), value),
-  windowsAccent: hex => ipcRenderer.invoke('np:windows-accent', String(hex || ''))
+  windowsAccent: (hex, requestId) => ipcRenderer.invoke('np:windows-accent', String(hex || ''), Number(requestId) || 0)
 });
