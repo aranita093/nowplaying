@@ -128,7 +128,8 @@ class LampArrayWorker final : public Napi::AsyncWorker {
 };
 
 struct LampSnapshot {
-  uint32_t index, redLevels, greenLevels, blueLevels, gainLevels, purposes;
+  int32_t index, redLevels, greenLevels, blueLevels, gainLevels;
+  uint32_t purposes;
   float x, y, z;
   uint8_t whiteR, whiteG, whiteB;
 };
