@@ -960,7 +960,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
     for (let attempt = 1; attempt <= 3; attempt++) {
       if (requestId !== autoRequestId) { colorDiagnostic('accent-stale', { hex, attempt }); return null; }
       try {
-        result = await api.windowsAccent(hex);
+        result = await api.windowsAccent(hex, requestId);
+        // La respuesta también puede llegar tarde: nunca dar por bueno un color de una canción anterior.
+        if (requestId !== autoRequestId) { colorDiagnostic('accent-stale-after-response', { hex, attempt }); return null; }
         if (result && result.ok) {
           colorDiagnostic(result.superseded ? 'accent-superseded' : 'accent-ok', { hex, attempt, skipped: !!result.skipped });
           return result;
