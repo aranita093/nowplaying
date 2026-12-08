@@ -16,15 +16,19 @@ const writerPending = new Map();
 
 function getRgbCompatibility() {
   const release = os.release();
-  const match = release.match(/^(\d+)\.(\d+)\.(\d+)/);
+  const match = release.match(/^(\\d+)\\.(\\d+)\\.(\\d+)/);
   const build = match ? Number(match[3]) : 0;
   return {
     release, build,
     foregroundApi: build >= 17763,
+    // Microsoft documents build 23466 as the first ambient-lighting preview baseline.
+    // Actual background availability is verified at runtime and also requires package identity.
     ambientApi: build >= 23466,
+    ambientPackageRequired: true,
+    ambientExtension: 'com.microsoft.windows.lighting',
     readyForStreamSync: true,
-    method: 'Windows Dynamic Lighting registry',
-    reason: 'Control RGB mediante las preferencias locales de Dynamic Lighting, sin abrir una sesión LampArray.'
+    method: 'Windows LampArray API (preferred) + Dynamic Lighting registry (fallback)',
+    reason: 'LampArray is used when Windows grants access; otherwise the existing Dynamic Lighting registry route is retained.'
   };
 }
 
@@ -48,6 +52,59 @@ function run(command, args) {
       } else resolve(stdout || '');
     });
   });
+}
+
+
+function buildLampArrayScript(hex) {
+  const clean = hex ? String(hex).replace(/^#/, '') : '';
+  const match = clean && /^[0-9a-fA-F]{6}$/.test(clean) ? clean : null;
+  const applyLines = match ? [
+    "if (-not $result.available) { $result.reason = 'LampArray is not available to this process'; $result | ConvertTo-Json -Compress; exit 0 }",
+    "if (-not $result.enabled) { $result.reason = 'LampArray is disabled by Windows'; $result | ConvertTo-Json -Compress; exit 0 }",
+    "$r = [Convert]::ToByte('" + (match ? parseInt(match.slice(0,2),16) : 0) + "')",
+    "$g = [Convert]::ToByte('" + (match ? parseInt(match.slice(2,4),16) : 0) + "')",
+    "$b = [Convert]::ToByte('" + (match ? parseInt(match.slice(4,6),16) : 0) + "')",
+    "$color = [Windows.UI.Color]::FromArgb([byte]255, $r, $g, $b)",
+    "for ($i = 0; $i -lt $lamp.LampCount; $i++) { $lamp.SetColorForIndex([int]$i, $color) }",
+    "$result.applied = $true",
+    "$result.color = '#" + match.toUpperCase() + "'"
+  ] : [];
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    "Add-Type -AssemblyName System.Runtime.WindowsRuntime",
+    "$null = [Windows.Devices.Lights.LampArray,Windows.Devices.Lights,ContentType=WindowsRuntime]",
+    "$null = [Windows.Devices.Enumeration.DeviceInformation,Windows.Devices.Enumeration,ContentType=WindowsRuntime]",
+    "function Await-WinRT($operation, [Type]$resultType) {",
+    "  $method = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 } | Select-Object -First 1",
+    "  $task = $method.MakeGenericMethod($resultType).Invoke($null, @($operation))",
+    "  $task.GetAwaiter().GetResult()",
+    "}",
+    "$devices = Await-WinRT ([Windows.Devices.Enumeration.DeviceInformation]::FindAllAsync([Windows.Devices.Lights.LampArray]::GetDeviceSelector())) ([Windows.Devices.Enumeration.DeviceInformationCollection])",
+    "$device = $devices | Where-Object { $_.Name -eq 'G203 LIGHTSYNC' } | Select-Object -First 1",
+    "if (-not $device) { [ordered]@{ ok=$false; connected=$false; available=$false; enabled=$false; lampCount=0; reason='G203 LIGHTSYNC was not found by LampArray' } | ConvertTo-Json -Compress; exit 0 }",
+    "$lamp = Await-WinRT ([Windows.Devices.Lights.LampArray]::FromIdAsync($device.Id)) ([Windows.Devices.Lights.LampArray])",
+    "$result = [ordered]@{ ok=$true; name=$device.Name; connected=[bool]$lamp.IsConnected; available=[bool]$lamp.IsAvailable; enabled=[bool]$lamp.IsEnabled; lampCount=[int]$lamp.LampCount; applied=$false }",
+    ...applyLines,
+    "$result | ConvertTo-Json -Compress"
+  ].join("\n");
+}
+
+async function queryLampArrayStatus() {
+  try {
+    const output = await run('powershell.exe', powershellEncodedArgs(buildLampArrayScript(null)));
+    return JSON.parse(output.trim());
+  } catch (error) {
+    return { ok: false, connected: false, available: false, enabled: false, lampCount: 0, error: error?.message || String(error) };
+  }
+}
+
+async function applyLampArrayColor(hex) {
+  try {
+    const output = await run('powershell.exe', powershellEncodedArgs(buildLampArrayScript(hex)));
+    return JSON.parse(output.trim());
+  } catch (error) {
+    return { ok: false, applied: false, available: false, error: error?.message || String(error) };
+  }
 }
 
 // Detecta el G203 por VID/PID y relaciona su interfaz LampArray con el HID virtual
@@ -235,42 +292,56 @@ async function getG203Status() {
   try {
     const target = await getRegistryTarget();
     const values = await readValues(target.key);
+    const lampArray = await queryLampArrayStatus();
     return {
       ok: true,
-      method: 'Windows Dynamic Lighting (Registro)',
+      method: 'Windows LampArray API + Dynamic Lighting registry fallback',
       device: {
         name: target.name,
         vendorId: TARGET_VENDOR_ID,
         productId: TARGET_PRODUCT_ID,
         connected: true,
-        available: true
+        available: lampArray.available === true
       },
+      lampArray,
       registry: { found: true, color: values.Color, color2: values.Color2 },
       compatibility: getRgbCompatibility()
     };
   } catch (error) {
     cachedTarget = null;
-    return { ok: false, error: error?.message || String(error), compatibility: getRgbCompatibility() };
+    const lampArray = await queryLampArrayStatus();
+    return { ok: false, error: error?.message || String(error), lampArray, compatibility: getRgbCompatibility() };
   }
 }
 
 async function applyG203Color(hex) {
   const dword = cssHexToWindowsDword(hex);
   if (dword === null) return { ok: false, error: 'Color hexadecimal inválido.' };
+  const lampArray = await applyLampArrayColor(hex);
+  if (lampArray?.applied) {
+    return {
+      ok: true,
+      method: 'LampArray',
+      device: lampArray.name || 'Logitech G203 LIGHTSYNC',
+      color: '#' + String(hex).replace(/^#/, '').toUpperCase(),
+      lampsUpdated: lampArray.lampCount
+    };
+  }
   try {
     const target = await getRegistryTarget();
     const writeResult = await writeColor(target.psKey, dword);
-    if (writeResult && writeResult.superseded) return { ok: true, superseded: true, device: target.name };
+    if (writeResult && writeResult.superseded) return { ok: true, superseded: true, device: target.name, lampArray };
     return {
       ok: true,
       method: 'registry',
       device: target.name,
       color: '#' + String(hex).replace(/^#/, '').toUpperCase(),
-      storedDword: '0x' + dword.toString(16).padStart(8, '0').toUpperCase()
+      storedDword: '0x' + dword.toString(16).padStart(8, '0').toUpperCase(),
+      lampArray
     };
   } catch (error) {
     cachedTarget = null;
-    return { ok: false, error: error?.message || String(error) };
+    return { ok: false, error: error?.message || String(error), lampArray };
   }
 }
 
