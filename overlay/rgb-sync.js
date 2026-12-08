@@ -481,3 +481,4 @@ function shutdownRgb() {
 }
 
 module.exports = { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb };
+// LampArray diagnostic v3: availability transitions are recorded only when state changes.
