@@ -206,10 +206,12 @@ async function applyWindowsAccent(hex) {
   try {
     workerResult = await writeAccentWithWorker({ value: abgr, palette: Buffer.from(palette).toString('base64'), autoOff });
   } catch (workerError) {
-    method = 'fallback-powershell';
-    console.warn('[Windows Accent] Falló el escritor persistente; se usa el método de un solo uso:', workerError);
+    // No usar el fallback antiguo: escribía ocho copias del color base y anulaba
+    // la paleta calculada por Windows. Si UISettings falla, dejamos intacta la
+    // AccentPalette anterior y devolvemos el error para que el diagnóstico lo registre.
+    console.warn('[Windows Accent] No se pudo obtener la paleta de Windows:', workerError);
     stopAccentWorker(workerError);
-    await runAccentPowerShell(script);
+    throw workerError;
   }
   cfg.windowsAccentLast = '#'+raw.toUpperCase(); save();
   return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, taskbarError: workerResult?.taskbarError || null, broadcastError: workerResult?.broadcastError || null, taskbarAttempts: workerResult?.taskbarAttempts || null, totalMs: Date.now() - startedAt };
