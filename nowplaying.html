@@ -956,11 +956,13 @@ button:disabled{opacity:.4;cursor:not-allowed}
   // Reintentamos igual que con el mouse, pero abandonamos si ya cambió la canción.
   async function sendWindowsAccent(hex, requestId) {
     if (!APP || !api || !api.windowsAccent || !hex) return null;
+    // Secuencia monotónica también entre recargas del overlay; el proceso principal sigue vivo.
+    const mainRequestId = Date.now() * 1000 + requestId;
     let result = null;
     for (let attempt = 1; attempt <= 3; attempt++) {
       if (requestId !== autoRequestId) { colorDiagnostic('accent-stale', { hex, attempt }); return null; }
       try {
-        result = await api.windowsAccent(hex, requestId);
+        result = await api.windowsAccent(hex, mainRequestId);
         // La respuesta también puede llegar tarde: nunca dar por bueno un color de una canción anterior.
         if (requestId !== autoRequestId) { colorDiagnostic('accent-stale-after-response', { hex, attempt }); return null; }
         if (result && result.ok) {
