@@ -445,7 +445,9 @@ ipcMain.handle('np:windows-accent', async (e, hex) => {
   try {
     const accentResult = await queueWindowsAccent(String(hex || ''));
     if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\n', 'utf8'); } catch (error) {}
+    const taskbarFailed = accentResult.taskbarResult === '0';
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: taskbarFailed ? 'accent-taskbar-failed' : 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\\n', 'utf8'); } catch (error) {}
+    if (taskbarFailed) return { ok: false, error: 'La barra de tareas no respondió después de 3 intentos.', taskbarAttempts: accentResult.taskbarAttempts, taskbarError: accentResult.taskbarError };
     return { ok: true };
   } catch (error) {
     console.warn('[Windows Accent] No se pudo aplicar el color:', error);
