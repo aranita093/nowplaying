@@ -72,6 +72,6 @@ jobs:
           name: NowPlaying-LampArray-MSIX-test
           path: |
             overlay/dist/*.appx
-            NowPlaying-LampArray-Test.cer
+            NowPlaying-Persistent-Signing.cer
           if-no-files-found: error
           retention-days: 14
