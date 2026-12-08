@@ -58,33 +58,63 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     New-ItemProperty -LiteralPath $p -Name ColorPrevalence -PropertyType DWord -Force -Value 1 | Out-Null
     New-ItemProperty -LiteralPath $e -Name AccentColorMenu -PropertyType DWord -Force -Value $v | Out-Null
     New-ItemProperty -LiteralPath $e -Name StartColorMenu -PropertyType DWord -Force -Value $v | Out-Null
-    # Primero notificamos el nuevo color base para que Windows regenere su paleta interna.
-    $r = [UIntPtr]::Zero
-    [void][NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 1000, [ref]$r)
-    $wantR = [int]($v -band 255); $wantG = [int](($v -shr 8) -band 255); $wantB = [int](($v -shr 16) -band 255)
-    $enumType = [Windows.UI.ViewManagement.UIColorType,Windows.UI,ContentType=WindowsRuntime]
-    $names = @('AccentLight3','AccentLight2','AccentLight1','Accent','AccentDark1','AccentDark2','AccentDark3')
-    $colors = $null
-    # UISettings puede tardar un instante en reflejar el cambio global. No escribimos
-    # una paleta vieja: esperamos a que el Accent consultado coincida con el color pedido.
-    for ($check = 0; $check -lt 25; $check++) {
-      $ui = [Windows.UI.ViewManagement.UISettings,Windows.UI,ContentType=WindowsRuntime]::new()
-      $accentKind = [Enum]::Parse($enumType, 'Accent')
-      $currentAccent = $ui.GetColorValue($accentKind)
-      if ($currentAccent.R -eq $wantR -and $currentAccent.G -eq $wantG -and $currentAccent.B -eq $wantB) {
-        $colors = [System.Collections.Generic.List[byte]]::new()
-        foreach ($name in $names) {
-          $kind = [Enum]::Parse($enumType, $name)
-          $color = $ui.GetColorValue($kind)
-          $colors.Add([byte]$color.R); $colors.Add([byte]$color.G); $colors.Add([byte]$color.B); $colors.Add([byte]0)
-        }
-        break
+    # UISettings solo devuelve la paleta del acento que Windows ya tiene configurado.
+    # Escribir AccentColor en el Registro no cambia esa configuración global, así que
+    # generaríamos un timeout y dejaríamos la interfaz sin actualizar. Calculamos los
+    # seis tonos a partir del nuevo RGB con el algoritmo comunitario documentado por
+    # winaccent (mezclas 25/50/75% + duplicación de saturación), y mantenemos el color base.
+    function Np-BlendColor([int[]]$a, [int[]]$b, [double]$intensity) {
+      $out = [System.Collections.Generic.List[int]]::new()
+      for ($n = 0; $n -lt 3; $n++) {
+        $out.Add([int][Math]::Round(($a[$n] * $intensity + $b[$n] * (1.0 - $intensity))))
       }
-      Start-Sleep -Milliseconds 120
+      return ,$out.ToArray()
     }
-    if ($null -eq $colors -or $colors.Count -ne 28) {
-      throw 'UISettings no reflejó el nuevo acento; se conserva AccentPalette para evitar tonos desactualizados.'
+    function Np-HueToRgb([double]$p, [double]$q, [double]$t) {
+      if ($t -lt 0) { $t += 1 }; if ($t -gt 1) { $t -= 1 }
+      if ($t -lt (1.0/6.0)) { return $p + ($q - $p) * 6.0 * $t }
+      if ($t -lt 0.5) { return $q }
+      if ($t -lt (2.0/3.0)) { return $p + ($q - $p) * ((2.0/3.0) - $t) * 6.0 }
+      return $p
     }
+    function Np-IncreaseSaturation([int[]]$rgb) {
+      $r=$rgb[0]/255.0; $g=$rgb[1]/255.0; $b=$rgb[2]/255.0
+      $max=[Math]::Max($r,[Math]::Max($g,$b)); $min=[Math]::Min($r,[Math]::Min($g,$b))
+      $l=($max+$min)/2.0; $h=0.0; $s=0.0
+      if ($max -ne $min) {
+        $delta=$max-$min
+        if ($l -gt 0.5) { $s=$delta/(2.0-$max-$min) } else { $s=$delta/($max+$min) }
+        if ($max -eq $r) { $h=($g-$b)/$delta; if ($g -lt $b) { $h+=6.0 } }
+        elseif ($max -eq $g) { $h=(($b-$r)/$delta)+2.0 }
+        else { $h=(($r-$g)/$delta)+4.0 }
+        $h/=6.0
+      }
+      $s=[Math]::Min(1.0,$s*2.0)
+      if ($s -eq 0) { $rr=$l; $gg=$l; $bb=$l }
+      else {
+        if ($l -lt 0.5) { $q=$l*(1.0+$s) } else { $q=$l+$s-$l*$s }
+        $p=2.0*$l-$q
+        $rr=Np-HueToRgb $p $q ($h+1.0/3.0)
+        $gg=Np-HueToRgb $p $q $h
+        $bb=Np-HueToRgb $p $q ($h-1.0/3.0)
+      }
+      return ,@([int][Math]::Round($rr*255.0),[int][Math]::Round($gg*255.0),[int][Math]::Round($bb*255.0))
+    }
+    $base = @($wantR,$wantG,$wantB)
+    $white = @(255,255,255); $black = @(0,0,0)
+    $colors = [System.Collections.Generic.List[byte]]::new()
+    foreach ($pct in @(75,50,25)) {
+      $mixed = Np-BlendColor $white $base ($pct/100.0)
+      $shade = Np-IncreaseSaturation $mixed
+      foreach ($channel in $shade) { $colors.Add([byte]$channel) }; $colors.Add([byte]0)
+    }
+    foreach ($channel in $base) { $colors.Add([byte]$channel) }; $colors.Add([byte]0)
+    foreach ($pct in @(25,50,75)) {
+      $mixed = Np-BlendColor $black $base ($pct/100.0)
+      $shade = Np-IncreaseSaturation $mixed
+      foreach ($channel in $shade) { $colors.Add([byte]$channel) }; $colors.Add([byte]0)
+    }
+    if ($colors.Count -ne 28) { throw 'No se pudo generar la paleta de siete tonos.' }
     # La octava entrada no está expuesta por UISettings: preservamos sus 4 bytes originales.
     $oldPalette = (Get-ItemProperty -LiteralPath $e -Name AccentPalette -ErrorAction SilentlyContinue).AccentPalette
     if ($null -ne $oldPalette -and $oldPalette.Length -ge 32) {
