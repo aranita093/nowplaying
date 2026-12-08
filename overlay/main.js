@@ -185,10 +185,14 @@ async function applyWindowsAccent(hex) {
 // nunca termine dejando la barra con un color distinto al del G203.
 let queuedWindowsAccent = null;
 let applyingWindowsAccent = false;
-function queueWindowsAccent(hex) {
+let latestWindowsAccentRequestId = 0;
+function queueWindowsAccent(hex, requestId) {
   return new Promise((resolve, reject) => {
+    const id = Number(requestId) || 0;
+    if (id && id < latestWindowsAccentRequestId) { resolve({ superseded: true }); return; }
+    if (id) latestWindowsAccentRequestId = id;
     if (queuedWindowsAccent) queuedWindowsAccent.resolve({ superseded: true });
-    queuedWindowsAccent = { hex, resolve, reject };
+    queuedWindowsAccent = { hex, requestId: id, resolve, reject };
     drainWindowsAccentQueue();
   });
 }
@@ -439,11 +443,11 @@ ipcMain.handle('np:rgb:test', async (e, hex) => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
   return applyG203Color(hex);
 });
-ipcMain.handle('np:windows-accent', async (e, hex) => {
+ipcMain.handle('np:windows-accent', async (e, hex, requestId) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
   if (!cfg.windowsAccentEnabled) return { ok: true, skipped: true };
   try {
-    const accentResult = await queueWindowsAccent(String(hex || ''));
+    const accentResult = await queueWindowsAccent(String(hex || ''), requestId);
     if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
     const taskbarFailed = accentResult.taskbarResult === '0';
     try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: taskbarFailed ? 'accent-taskbar-failed' : 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\\n', 'utf8'); } catch (error) {}
