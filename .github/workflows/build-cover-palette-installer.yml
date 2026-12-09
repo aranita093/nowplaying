@@ -9,7 +9,7 @@ on:
       - 'nowplaying.html'
       - 'overlay/**'
       - 'installer/**'
-      - '.github/workflows/build-lamparray-msix.yml'
+      - '.github/workflows/build-cover-palette-installer.yml'
 
 concurrency:
   group: nowplaying-rgb-v3-msix-${{ github.ref }}
@@ -80,6 +80,10 @@ jobs:
           Move-Item -LiteralPath $appx.FullName -Destination $msix
           Get-FileHash $msix -Algorithm SHA256 | Format-List
           "MSIX_PATH=$msix" >> $env:GITHUB_ENV
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
 
       - name: Locate Inno Setup compiler
         shell: pwsh
