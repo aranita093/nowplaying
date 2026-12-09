@@ -834,10 +834,38 @@ button:disabled{opacity:.4;cursor:not-allowed}
     if (!(w > 0)) return null;
     return { r: Math.round(r / w), g: Math.round(g / w), b: Math.round(b / w), kind };
   }
+  // Cuantización RGB de 5 bits por canal sobre la miniatura 32x32: hasta tres colores distintos.
+  function pickCoverPalette(px) {
+    const buckets = new Map();
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 200) continue;
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      let item = buckets.get(key);
+      if (!item) { item = { count: 0, r: 0, g: 0, b: 0, saturation: 0 }; buckets.set(key, item); }
+      item.count++; item.r += r; item.g += g; item.b += b;
+      item.saturation += (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    }
+    const candidates = Array.from(buckets.values()).map(item => {
+      const r = item.r / item.count, g = item.g / item.count, b = item.b / item.count;
+      return { r, g, b, score: item.count * (0.78 + (item.saturation / item.count) * 0.45) };
+    }).sort((a, b) => b.score - a.score);
+    const chosen = [], strongest = candidates[0]?.score || 0;
+    for (const candidate of candidates) {
+      if (candidate.score < strongest * 0.055) break;
+      const distinct = chosen.every(c => {
+        const dr = c.r - candidate.r, dg = c.g - candidate.g, db = c.b - candidate.b;
+        return Math.sqrt(dr * dr + dg * dg + db * db) >= 66;
+      });
+      if (distinct) chosen.push(candidate);
+      if (chosen.length === 3) break;
+    }
+    return chosen.map(c => '#' + [c.r, c.g, c.b].map(v => Math.round(v).toString(16).padStart(2, '0')).join(''));
+  }
 /* @cover-color:end */
   const coverColorCache = new Map();
   function dominant(url) {
-    const neutral = { r: 128, g: 128, b: 128, h: 0, s: 0, l: .502, kind: 'gris' };
+    const neutral = { r: 128, g: 128, b: 128, h: 0, s: 0, l: .502, kind: 'gris', palette: ['#808080'] };
     if (!url) return Promise.resolve(neutral);
     if (coverColorCache.has(url)) return coverColorCache.get(url);
     const job = new Promise(res => {
@@ -854,9 +882,11 @@ button:disabled{opacity:.4;cursor:not-allowed}
           x.imageSmoothingEnabled = true;
           x.imageSmoothingQuality = 'high';
           x.drawImage(im, 0, 0, N, N);
-          const picked = pickCoverColor(x.getImageData(0, 0, N, N).data);
+          const pixels = x.getImageData(0, 0, N, N).data;
+          const picked = pickCoverColor(pixels);
           if (!picked) return res(neutral);
-          res({ r: picked.r, g: picked.g, b: picked.b, ...rgb2hsl(picked.r, picked.g, picked.b), kind: picked.kind });
+          const palette = pickCoverPalette(pixels);
+          res({ r: picked.r, g: picked.g, b: picked.b, ...rgb2hsl(picked.r, picked.g, picked.b), kind: picked.kind, palette: palette.length ? palette : [rgbHex(picked)] });
         } catch (e) { res(neutral); }
       };
       im.src = url;
@@ -878,7 +908,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     } else c.style.removeProperty('--accent');
   }
   let autoFor = null, autoRequestId = 0;
-  let rgbLastHex = null, rgbPoliceTimer = null, rgbTrackKey = null, rgbPoliceBlue = false;
+  let rgbLastHex = null, rgbLastPaletteKey = null, rgbPoliceTimer = null, rgbTrackKey = null, rgbPoliceBlue = false;
   const isPoliceTrack = t => !!t && /^you['’]?\s*re\s+under\s+arrest/i.test(String(t.title || '').trim());
   let rgbPendingHex = null;
   function colorDiagnostic(stage, data = {}) {
@@ -915,6 +945,33 @@ button:disabled{opacity:.4;cursor:not-allowed}
       if (rgbPendingHex === hex) rgbPendingHex = null;
     }
   }
+  async function sendRgbPalette(colors, requestId = autoRequestId) {
+    if (!APP || !api || !api.rgbSetPalette || !Array.isArray(colors) || !colors.length) return null;
+    const palette = colors.slice(0, 3).map(c => String(c).toUpperCase());
+    const key = palette.join('|');
+    if (key === rgbLastPaletteKey) return null;
+    const mainRequestId = Date.now() * 1000 + requestId;
+    colorDiagnostic('rgb-palette-send', { colors: palette, requestId: mainRequestId });
+    let result = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (requestId !== autoRequestId) return { ok: true, superseded: true };
+      try {
+        result = await api.rgbSetPalette(palette, mainRequestId);
+        if (requestId !== autoRequestId) return { ok: true, superseded: true };
+        if (result && result.superseded) return result;
+        if (result && result.ok) {
+          rgbLastPaletteKey = key; rgbLastHex = null;
+          colorDiagnostic('rgb-palette-ok', { colors: palette, assignments: result.assignments || [], attempt });
+          return result;
+        }
+        colorDiagnostic('rgb-palette-rejected', { colors: palette, error: result && result.error || 'Respuesta sin ok', attempt });
+      } catch (error) {
+        colorDiagnostic('rgb-palette-error', { colors: palette, error: String(error && error.message || error), attempt });
+      }
+      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 450 * attempt));
+    }
+    return result;
+  }
   function stopPoliceEffect() {
     if (rgbPoliceTimer) clearInterval(rgbPoliceTimer);
     rgbPoliceTimer = null;
@@ -949,7 +1006,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     } else if (special) {
       sendRgb('#F01830');
     } else if (autoHsl) {
-      sendRgb(rgbHex(autoHsl));
+      sendRgbPalette(autoHsl.palette || [rgbHex(autoHsl)]);
     }
   }
   // Windows puede tardar o rechazar una escritura (PowerShell lento en equipos modestos).
@@ -983,13 +1040,15 @@ button:disabled{opacity:.4;cursor:not-allowed}
     autoHsl = null;
     // Invalida el color anterior al cambiar de portada: nunca enviar el tono de la canción previa.
     rgbLastHex = null;
+    rgbLastPaletteKey = null;
     dominant(url).then(color => {
       if (requestId !== autoRequestId || autoFor !== url || !cur || String(cur.id) !== String(trackId)) return;
       autoHsl = color;
       setAccent();
       const hex = rgbHex(color);
-      colorDiagnostic('color-extracted', { hex, kind: color.kind || '', r: color.r, g: color.g, b: color.b, h: color.h, s: color.s, l: color.l, image: String(url || '').slice(0, 180) });
-      if (APP && !isPoliceTrack(cur)) sendRgb(hex);
+      const palette = Array.isArray(color.palette) && color.palette.length ? color.palette.slice(0, 3) : [hex];
+      colorDiagnostic('color-extracted', { hex, palette, kind: color.kind || '', r: color.r, g: color.g, b: color.b, h: color.h, s: color.s, l: color.l, image: String(url || '').slice(0, 180) });
+      if (APP && !isPoliceTrack(cur)) sendRgbPalette(palette, requestId);
       // El mismo hex que recibe el mouse. Sin comparación contra el color anterior: cada canción
       // vuelve a aplicar su color (una escritura de registro es barata y evita quedar con uno viejo).
       sendWindowsAccent(hex, requestId);
