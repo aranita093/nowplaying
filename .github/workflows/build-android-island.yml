@@ -26,11 +26,30 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Build debug APK
+      - name: Verify Kotlin and Android compilation
         working-directory: android
         run: gradle assembleDebug
+      - name: Restore persistent release signing key
+        env:
+          NP_SIGNING_PASSWORD: ${{ secrets.NP_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$NP_SIGNING_PASSWORD" ]; then
+            echo "::error::Missing repository secret NP_SIGNING_PASSWORD. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          mkdir -p android/app/build
+          base64 -d android/signing/nowplaying-release.jks.enc.b64 > /tmp/nowplaying-release.jks.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in /tmp/nowplaying-release.jks.enc \
+            -out android/app/build/nowplaying-release.jks \
+            -pass env:NP_SIGNING_PASSWORD
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          NP_SIGNING_PASSWORD: ${{ secrets.NP_SIGNING_PASSWORD }}
+        run: gradle assembleRelease
       - name: Prepare APK with stable filename
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk NowPlaying-Island.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk NowPlaying-Island.apk
       - name: Publish direct APK download
         env:
           GH_TOKEN: ${{ github.token }}
