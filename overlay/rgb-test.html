@@ -11,13 +11,13 @@ h1{font-size:21px;margin:0 0 5px}.sub{color:#9da3ae;margin:0 0 18px}
 #status{white-space:pre-wrap;color:#c8ced8;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap}
 button{border:0;border-radius:9px;padding:10px 13px;background:#303746;color:white;font-weight:600;cursor:pointer}
 button.primary{background:#2688ff}button:disabled{opacity:.5;cursor:wait}
-.hint{font-size:12px;color:#929aa8;margin-top:12px}#result{min-height:20px;color:#9ed5ff;margin-top:12px}
+.hint{font-size:12px;color:#929aa8;margin-top:12px}#result{min-height:20px;color:#9ed5ff;margin-top:12px}.priority{border-color:#31517a;background:#172336}.priority p{color:#c0cee2;margin:9px 0 12px}.priority ol{margin:0 0 14px 19px;padding:0;color:#c0cee2}.priority li{margin:5px 0}
 </style>
 </head>
 <body>
 <h1>RGB Sync</h1>
 <p class="sub">Prueba directa del Logitech G203 LIGHTSYNC mediante el Registro de Windows Dynamic Lighting.</p>
-<div class="panel"><strong>Estado del dispositivo</strong><div id="status">Detectando G203…</div></div>
+<div class="panel priority"><strong>Importante: darle prioridad a NowPlaying</strong><p>Para que el mouse siga cambiando de color mientras NowPlaying queda en segundo plano, Windows tiene que permitir que la app controle la iluminación en segundo plano.</p><ol><li>Abrí la configuración de Iluminación dinámica.</li><li>Entrá en <b>Control de iluminación en segundo plano</b>.</li><li>Mové <b>NowPlaying</b> al primer lugar de la lista de prioridad.</li></ol><button class="primary" id="priority-settings">Abrir configuración de iluminación</button></div>\n<div class="panel"><strong>Estado del dispositivo</strong><div id="status">Detectando G203…</div></div>
 <div class="panel">
 <strong>Prueba de color</strong>
 <p class="sub">Estos botones cambian el color del mouse y guardan la preferencia en Windows.</p>
@@ -30,7 +30,7 @@ button.primary{background:#2688ff}button:disabled{opacity:.5;cursor:wait}
 <div id="result"></div>
 <p class="hint">El último color elegido queda guardado como preferencia de Windows al cerrar la app.</p>
 </div>
-<div class="actions"><button id="settings">Abrir Dynamic Lighting</button><button id="close">Cerrar prueba</button></div>
+<div class="actions"><button id="close">Cerrar prueba</button></div>
 <script>
 const statusEl=document.getElementById('status');
 const resultEl=document.getElementById('result');
@@ -55,7 +55,7 @@ buttons.forEach(button=>button.addEventListener('click',async()=>{
  finally{buttons.forEach(b=>b.disabled=false);}
 }));
 document.getElementById('refresh').addEventListener('click',refresh);
-document.getElementById('settings').addEventListener('click',()=>window.nowplayingApp.rgbOpenSettings());
+document.getElementById('priority-settings').addEventListener('click',()=>window.nowplayingApp.rgbOpenSettings());
 document.getElementById('close').addEventListener('click',()=>window.close());
 refresh();
 </script>
