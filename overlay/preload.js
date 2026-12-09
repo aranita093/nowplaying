@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('nowplayingApp', {
   rgbSetLampColor: (index, hex) => ipcRenderer.invoke('np:rgb:lamp-index', Number(index), String(hex || '')),
   rgbSetUniformColor: () => ipcRenderer.invoke('np:rgb:lamp-uniform'),
   rgbSetColor: hex => ipcRenderer.invoke('np:rgb:apply', String(hex || '')),
+  rgbSetPalette: (colors, requestId) => ipcRenderer.invoke('np:rgb:palette', Array.isArray(colors) ? colors : [], Number(requestId) || 0),
   colorDiagnostic: data => ipcRenderer.invoke('np:color:diagnostic', data),
   rgbOpenSettings: () => ipcRenderer.invoke('np:rgb:settings'),
   hubAction: (action, value) => ipcRenderer.invoke('np:hub:action', String(action || ''), value),
