@@ -143,6 +143,14 @@ private fun HomeScreen(
         Spacer(Modifier.height(8.dp))
         Text("Una mini barra flotante para tu música. Portada pequeña, título y color de la canción.", color = Color(0xFFB8B8C2))
         Spacer(Modifier.height(22.dp))
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color(0xFF1D2935)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Tu privacidad", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(5.dp))
+                Text("El acceso multimedia permite leer el título, artista y portada de la sesión que está sonando para mostrarla en la mini barra. No se usa para leer mensajes ni enviar notificaciones a terceros. Podés desactivarlo cuando quieras en esta pantalla o desde los ajustes de Android.", color = Color(0xFFD0D9E2), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color(0xFF24242B)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Fuentes de reproducción", color = Color.White, style = MaterialTheme.typography.titleMedium)
