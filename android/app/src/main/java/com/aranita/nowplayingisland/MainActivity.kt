@@ -7,29 +7,16 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -40,40 +27,48 @@ class MainActivity : ComponentActivity() {
     private var mediaAccess by mutableStateOf(false)
     private var androidMediaEnabled by mutableStateOf(true)
     private var spotifyConnectEnabled by mutableStateOf(false)
-    private var message by mutableStateOf("Elegí de dónde querés detectar la música.")
+    private var message by mutableStateOf("Tu isla está lista para la música.")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         spotify = SpotifyAuth(this)
         refreshState()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF101014)) {
-                    HomeScreen(
-                        hasOverlayPermission = Settings.canDrawOverlays(this),
-                        hasMediaAccess = mediaAccess,
-                        spotifyConnected = connected,
-                        androidMediaEnabled = androidMediaEnabled,
-                        spotifyConnectEnabled = spotifyConnectEnabled,
-                        message = message,
-                        onGrantOverlay = {
-                            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                        },
-                        onRequestMediaAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                        onAndroidMediaChanged = {
-                            androidMediaEnabled = it
-                            settings.edit().putBoolean("android_media_enabled", it).apply()
-                        },
-                        onSpotifyConnectChanged = {
-                            spotifyConnectEnabled = it
-                            settings.edit().putBoolean("spotify_connect_enabled", it).apply()
-                        },
-                        onConnectSpotify = { startActivity(Intent(Intent.ACTION_VIEW, spotify.authorizationUri())) },
-                        onStart = {
-                            if (Settings.canDrawOverlays(this)) startForegroundService(Intent(this, IslandOverlayService::class.java))
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFFB7A7FF), secondary = Color(0xFF8DD8D0),
+                surface = Color(0xFF1A1A22), background = Color(0xFF0B0B10)
+            )) {
+                HomeScreen(
+                    hasOverlayPermission = Settings.canDrawOverlays(this),
+                    hasMediaAccess = mediaAccess,
+                    spotifyConnected = connected,
+                    androidMediaEnabled = androidMediaEnabled,
+                    spotifyConnectEnabled = spotifyConnectEnabled,
+                    message = message,
+                    onGrantOverlay = {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    },
+                    onRequestMediaAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                    onAndroidMediaChanged = {
+                        androidMediaEnabled = it
+                        settings.edit().putBoolean("android_media_enabled", it).apply()
+                    },
+                    onSpotifyConnectChanged = {
+                        spotifyConnectEnabled = it
+                        settings.edit().putBoolean("spotify_connect_enabled", it).apply()
+                    },
+                    onConnectSpotify = { startActivity(Intent(Intent.ACTION_VIEW, spotify.authorizationUri())) },
+                    onStart = {
+                        if (Settings.canDrawOverlays(this)) {
+                            startForegroundService(Intent(this, IslandOverlayService::class.java))
+                            message = "Isla activada. Está mostrando tu reproducción."
                         }
-                    )
-                }
+                    },
+                    onStop = {
+                        stopService(Intent(this, IslandOverlayService::class.java))
+                        message = "Isla cerrada. Podés volver a activarla cuando quieras."
+                    }
+                )
             }
         }
         handleAuthIntent(intent)
@@ -133,72 +128,94 @@ private fun HomeScreen(
     onAndroidMediaChanged: (Boolean) -> Unit,
     onSpotifyConnectChanged: (Boolean) -> Unit,
     onConnectSpotify: () -> Unit,
-    onStart: () -> Unit
+    onStart: () -> Unit,
+    onStop: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center
+        Modifier.fillMaxSize().background(Color(0xFF0B0B10))
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("NowPlaying Island", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-        Spacer(Modifier.height(8.dp))
-        Text("Una mini barra flotante para tu música. Portada pequeña, título y color de la canción.", color = Color(0xFFB8B8C2))
-        Spacer(Modifier.height(22.dp))
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color(0xFF1D2935)) {
-            Column(Modifier.padding(14.dp)) {
-                Text("Tu privacidad", color = Color.White, style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(5.dp))
-                Text("El acceso multimedia permite leer el título, artista y portada de la sesión que está sonando para mostrarla en la mini barra. No se usa para leer mensajes ni enviar notificaciones a terceros. Podés desactivarlo cuando quieras en esta pantalla o desde los ajustes de Android.", color = Color(0xFFD0D9E2), style = MaterialTheme.typography.bodySmall)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("NOWPLAYING", color = Color(0xFFB7A7FF), style = MaterialTheme.typography.labelMedium)
+            Text("Tu música, a la vista.", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+            Text("Una isla compacta que acompaña lo que estás escuchando.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodyMedium)
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(142.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = Color.Transparent
+        ) {
+            Box(
+                Modifier.background(Brush.linearGradient(listOf(Color(0xFF3A315C), Color(0xFF172D3C), Color(0xFF17171F))))
+                    .padding(18.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(
+                        Modifier.size(66.dp).background(Brush.linearGradient(listOf(Color(0xFFFFB86B), Color(0xFF9C75E8))), RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center
+                    ) { Text("♫", color = Color.White, style = MaterialTheme.typography.headlineLarge) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("VISTA PREVIA", color = Color(0xFFD2C9FF), style = MaterialTheme.typography.labelSmall)
+                        Text("Nombre de la canción", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        Text("Artista", color = Color(0xFFC1C0CD), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("▮▯▮", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color(0xFF24242B)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Fuentes de reproducción", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color(0xFF1A1A22)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("REPRODUCCIÓN", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Multimedia de Android", color = Color.White)
-                        Text("YouTube Music, Apple Music y otras apps", color = Color(0xFFB8B8C2), style = MaterialTheme.typography.bodySmall)
+                        Text("YouTube Music, Apple Music y otras apps", color = Color(0xFFAAA9B6), style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = androidMediaEnabled, onCheckedChange = onAndroidMediaChanged)
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                HorizontalDivider(color = Color(0xFF353540))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Spotify Connect", color = Color.White)
-                        Text("También detecta lo que suena en la TV u otros dispositivos", color = Color(0xFFB8B8C2), style = MaterialTheme.typography.bodySmall)
+                        Text("También detecta lo que suena en la TV u otros dispositivos", color = Color(0xFFAAA9B6), style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = spotifyConnectEnabled, onCheckedChange = onSpotifyConnectChanged)
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        if (androidMediaEnabled && !hasMediaAccess) {
-            Text("Para leer la música de otras apps, Android necesita que habilites el acceso multimedia.", color = Color(0xFFFFD28A), style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(6.dp))
-            Button(onClick = onRequestMediaAccess, modifier = Modifier.fillMaxWidth()) {
-                Text("Habilitar acceso multimedia de Android")
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color(0xFF1A1A22)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("PERMISOS Y PRIVACIDAD", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text("El acceso multimedia lee el título, artista y portada de la sesión activa para mostrarla en la isla. No se usa para leer mensajes ni enviar notificaciones a terceros.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                if (androidMediaEnabled && !hasMediaAccess) {
+                    Button(onClick = onRequestMediaAccess, modifier = Modifier.fillMaxWidth()) { Text("Habilitar acceso multimedia") }
+                } else {
+                    Text(if (hasMediaAccess) "✓ Acceso multimedia habilitado" else "Acceso multimedia desactivado", color = Color(0xFF9DDCCF), style = MaterialTheme.typography.bodySmall)
+                }
+                if (!hasOverlayPermission) {
+                    Button(onClick = onGrantOverlay, modifier = Modifier.fillMaxWidth()) { Text("Permitir mostrar sobre otras apps") }
+                } else {
+                    Text("✓ Permiso para mostrar la isla habilitado", color = Color(0xFF9DDCCF), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         if (spotifyConnectEnabled) {
-            Spacer(Modifier.height(8.dp))
-            Text(if (spotifyConnected) "✓ Spotify conectado" else "Spotify necesita autorización para consultar otros dispositivos.", color = Color(0xFFB8B8C2), style = MaterialTheme.typography.bodySmall)
-            Button(onClick = onConnectSpotify, modifier = Modifier.fillMaxWidth()) {
-                Text(if (spotifyConnected) "Volver a conectar Spotify" else "Conectar Spotify")
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color(0xFF1A1A22)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (spotifyConnected) "✓ Spotify conectado" else "Spotify necesita autorización.", color = Color.White)
+                    Button(onClick = onConnectSpotify, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (spotifyConnected) "Volver a conectar Spotify" else "Conectar Spotify")
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(message, color = Color(0xFFB8B8C2), style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(14.dp))
-        if (!hasOverlayPermission) {
-            Button(onClick = onGrantOverlay, modifier = Modifier.fillMaxWidth()) { Text("Permitir mostrar sobre otras apps") }
-        } else {
-            Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Activar mini barra") }
+        Text(message, color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = onStart, modifier = Modifier.weight(1f), enabled = hasOverlayPermission) { Text("Activar isla") }
+            OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f)) { Text("Cerrar isla") }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (hasOverlayPermission) "Permiso de superposición concedido." else "Android necesita permiso para mostrar la barra encima de otras apps.",
-            color = Color(0xFF9B9BA6), style = MaterialTheme.typography.bodySmall
-        )
+        Text("La cámara queda en el centro de la isla. El título se desplaza si no entra completo.", color = Color(0xFF777684), style = MaterialTheme.typography.bodySmall)
     }
 }
