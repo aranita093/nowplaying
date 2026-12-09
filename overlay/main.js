@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const { execFile, spawn } = require('child_process');
-const { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb, getG203LampDetails, setG203LampColorForIndex, setG203LampArrayUniformColor } = require('./rgb-sync');
+const { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, recoverG203Palette, applyG203Palette, shutdownRgb, getG203LampDetails, setG203LampColorForIndex, setG203LampArrayUniformColor } = require('./rgb-sync');
 const { autoUpdater } = require('electron-updater');
 
 // La compilaciÃ³n MSIX de prueba debe poder convivir con la instalaciÃ³n normal.
@@ -21,6 +21,9 @@ let cfg = {};
 let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, updaterWin = null, xpWin = null, hubWin = null, tray = null, dragTimer = null;
 let lastSize = { w: 480, h: 240 };
 let lastRgbHex = null;
+let lastRgbPalette = null;
+let lastRgbPaletteRequestId = 0;
+let rgbPaletteQueue = Promise.resolve();
 let rgbRecoveryTimer = null;
 let rgbRecoveryRunning = false;
 let rgbConnectionTimer = null;
@@ -462,7 +465,28 @@ ipcMain.handle('np:rgb:lamp-index', async (e, index, hex) => {
 });
 ipcMain.handle('np:rgb:lamp-uniform', async e => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
+  lastRgbPalette = null;
   return setG203LampArrayUniformColor(lastRgbHex || '#FFFFFF');
+});
+ipcMain.handle('np:rgb:palette', async (e, colors, requestId) => {
+  if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
+  const id = Number(requestId) || Date.now();
+  lastRgbPaletteRequestId = Math.max(lastRgbPaletteRequestId, id);
+  const task = rgbPaletteQueue.then(async () => {
+    if (id < lastRgbPaletteRequestId) return { ok: true, superseded: true };
+    const result = await applyG203Palette(colors);
+    if (id < lastRgbPaletteRequestId) return { ok: true, superseded: true };
+    if (result.ok) { lastRgbPalette = result.colors; lastRgbHex = result.colors[0]; }
+    try {
+      fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({
+        time: new Date().toISOString(), source: 'main', stage: result.ok ? 'rgb-palette-written' : 'rgb-palette-failed',
+        colors: Array.isArray(colors) ? colors : [], assignments: result.assignments || [], error: result.error || ''
+      }) + '\\n', 'utf8');
+    } catch (error) {}
+    return result;
+  });
+  rgbPaletteQueue = task.catch(() => {});
+  return task;
 });
 ipcMain.handle('np:windows-accent', async (e, hex, requestId) => {
   if (!fromOverlay(e)) return { ok: false, error: 'Solicitud no permitida.' };
@@ -498,7 +522,7 @@ ipcMain.handle('np:rgb:apply', async (e, hex) => {
   try {
     fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: result.ok ? 'rgb-written' : 'rgb-failed', hex: String(hex || ''), result }) + '\\n', 'utf8');
   } catch (error) {}
-  if (result.ok) lastRgbHex = String(hex);
+  if (result.ok) { lastRgbHex = String(hex); lastRgbPalette = null; }
   return result;
 });
 ipcMain.handle('np:rgb:settings', e => {
@@ -766,8 +790,11 @@ function buildTray() {
 }
 
 /* ---------- RecuperaciÃ³n RGB al reanudar Windows ---------- */
+async function recoverLastRgbAppearance() {
+  return Array.isArray(lastRgbPalette) && lastRgbPalette.length ? recoverG203Palette(lastRgbPalette) : recoverG203Color(lastRgbHex || '#FFFFFF');
+}
 async function recoverRgbAfterResume() {
-  if (rgbRecoveryRunning || !lastRgbHex) return;
+  if (rgbRecoveryRunning || (!lastRgbHex && !lastRgbPalette)) return;
   rgbRecoveryRunning = true;
   try {
     // Reintenta pronto y durante mÃ¡s tiempo: en equipos lentos Windows puede tardar
@@ -775,7 +802,7 @@ async function recoverRgbAfterResume() {
     await new Promise(resolve => setTimeout(resolve, 700));
     let result;
     for (let attempt = 1; attempt <= 9; attempt++) {
-      result = await recoverG203Color(lastRgbHex);
+      result = await recoverLastRgbAppearance();
       if (result.ok) break;
       if (attempt < 9) await new Promise(resolve => setTimeout(resolve, 1500));
     }
@@ -794,7 +821,7 @@ function scheduleRgbRecovery() {
 }
 
 async function checkRgbUsbConnection() {
-  if (rgbConnectionCheckRunning || !lastRgbHex) return;
+  if (rgbConnectionCheckRunning || (!lastRgbHex && !lastRgbPalette)) return;
   rgbConnectionCheckRunning = true;
   try {
     const status = await refreshG203Connection();
@@ -806,7 +833,7 @@ async function checkRgbUsbConnection() {
     if (rgbDeviceConnected !== true) {
       rgbDeviceConnected = true;
       console.info('[RGB] G203 detectado nuevamente; restaurando el Ãºltimo color.');
-      const result = await recoverG203Color(lastRgbHex);
+      const result = await recoverLastRgbAppearance();
       if (!result.ok) {
         console.warn('[RGB] No se pudo restaurar el color tras reconectar:', result.error);
         rgbDeviceConnected = false;
