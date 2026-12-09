@@ -6,6 +6,7 @@ on:
       - diagnostic/lamp-array-msix-logging
       - diagnostic/lamp-array-v3
       - diagnostic/lamp-array-v4
+      - feature/cover-palette-g203
     paths:
       - 'overlay/**'
       - '.github/workflows/build-lamparray-msix.yml'
