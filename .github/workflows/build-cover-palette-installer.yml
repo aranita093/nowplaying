@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feature/cover-palette-g203-uxtheme
+      - fix/playback-xp-chameleon-bridge
     paths:
       - 'nowplaying.html'
       - 'overlay/**'
@@ -31,7 +31,7 @@ jobs:
       - name: Set build version
         shell: pwsh
         run: |
-          $env:APP_VERSION = "1.0.69"
+          $env:APP_VERSION = "1.0.70"
           "APP_VERSION=$env:APP_VERSION" >> $env:GITHUB_ENV
           npm --prefix overlay version "$env:APP_VERSION" --no-git-tag-version
 
@@ -117,7 +117,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NowPlaying-G203-Cover-Palette-Installer
+          name: NowPlaying-Playback-XP-Chameleon-Test-Installer
           path: |
             overlay/dist/*.msix
             overlay/dist-installer/*.exe
