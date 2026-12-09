@@ -55,10 +55,66 @@ const ACCENT_WORKER_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
 $d='HKCU:\Software\Microsoft\Windows\DWM'; $p='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $e='HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent'; $c='HKCU:\Control Panel\Desktop'
 foreach($k in @($d,$p,$e)){ if(!(Test-Path $k)){ New-Item -Path $k -Force | Out-Null } }
 Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport("user32.dll",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);[DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]public static extern IntPtr FindWindow(string lpClassName,string lpWindowName);}'
+# --- Muestreo de diagnóstico (solo lectura; se activa con $req.diag) ---
+function Get-NpDword($path, $name) {
+  try {
+    $raw = (Get-ItemProperty -LiteralPath $path -Name $name -ErrorAction Stop).$name
+    if ($null -eq $raw) { return $null }
+    $u = [uint64]([int64]$raw -band 0xFFFFFFFFL)
+    $cr = [int]($u -band 255); $cg = [int](($u -shr 8) -band 255); $cb = [int](($u -shr 16) -band 255)
+    return ('0x{0:X8}(#{1:x2}{2:x2}{3:x2})' -f [uint32]$u, $cr, $cg, $cb)
+  } catch { return 'ERR' }
+}
+function Get-NpPalette() {
+  try {
+    $bytes = (Get-ItemProperty -LiteralPath $e -Name AccentPalette -ErrorAction Stop).AccentPalette
+    $list = @()
+    for ($i = 0; $i -lt [Math]::Min(8, [int]($bytes.Length / 4)); $i++) { $list += ('#{0:x2}{1:x2}{2:x2}' -f $bytes[4*$i], $bytes[4*$i+1], $bytes[4*$i+2]) }
+    return ($list -join ',')
+  } catch { return 'ERR' }
+}
+$script:npDiagReady = $false
+function Get-NpSample($label, $req) {
+  $o = [ordered]@{ label = $label; reqHex = [string]$req.hex }
+  $o.dwmAccentColor = Get-NpDword $d 'AccentColor'
+  $o.dwmAccentColorMenu = Get-NpDword $d 'AccentColorMenu'
+  $o.dwmColorPrevalence = Get-NpDword $d 'ColorPrevalence'
+  $o.explorerAccentColorMenu = Get-NpDword $e 'AccentColorMenu'
+  $o.explorerStartColorMenu = Get-NpDword $e 'StartColorMenu'
+  $o.palette = Get-NpPalette
+  $o.autoColorization = Get-NpDword $c 'AutoColorization'
+  try {
+    [void][Windows.UI.ViewManagement.UIColorType,Windows.UI.ViewManagement,ContentType=WindowsRuntime]
+    $ui = New-Object Windows.UI.ViewManagement.UISettings
+    $ac = $ui.GetColorValue([Windows.UI.ViewManagement.UIColorType]::Accent)
+    $o.uiSettingsAccent = ('#{0:x2}{1:x2}{2:x2}' -f $ac.R, $ac.G, $ac.B)
+  } catch { $o.uiSettingsAccent = 'ERR:' + ($_.Exception.Message -replace '[\r\n]+', ' ') }
+  try {
+    if (-not $script:npDiagReady) { Add-Type -AssemblyName System.Drawing, System.Windows.Forms; $script:npDiagReady = $true }
+    $scr = [System.Windows.Forms.Screen]::PrimaryScreen
+    $sb = $scr.Bounds; $sw2 = $scr.WorkingArea
+    if ($sb.Bottom -gt $sw2.Bottom) {
+      $px = [int]($sb.Left + $sb.Width * 0.25)
+      $py = [int]($sw2.Bottom + ($sb.Bottom - $sw2.Bottom) / 2)
+      $bmp = New-Object System.Drawing.Bitmap 1, 1
+      $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+      $gfx.CopyFromScreen($px, $py, 0, 0, (New-Object System.Drawing.Size 1, 1))
+      $pix = $bmp.GetPixel(0, 0)
+      $gfx.Dispose(); $bmp.Dispose()
+      $o.taskbarPixel = ('#{0:x2}{1:x2}{2:x2}' -f $pix.R, $pix.G, $pix.B)
+      $o.taskbarPixelAt = ('' + $px + ',' + $py)
+    } else { $o.taskbarPixel = 'taskbar-not-at-bottom' }
+  } catch { $o.taskbarPixel = 'ERR:' + ($_.Exception.Message -replace '[\r\n]+', ' ') }
+  return $o
+}
+function Write-NpSample($label, $req) {
+  try { [Console]::Out.WriteLine('DIAG|' + $req.id + '|' + (ConvertTo-Json -Compress -InputObject (Get-NpSample $label $req))) } catch {}
+}
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $req = ConvertFrom-Json -InputObject $line
+    if ($req.diag) { Write-NpSample 'pre-write' $req; $sw.Restart() }
     $v = [uint32]$req.value
     New-ItemProperty -LiteralPath $d -Name AccentColor -PropertyType DWord -Force -Value $v | Out-Null
     New-ItemProperty -LiteralPath $d -Name AccentColorMenu -PropertyType DWord -Force -Value $v | Out-Null
@@ -94,10 +150,27 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     if ($broadcastSent -eq [IntPtr]::Zero) { $broadcastError = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
     $sw.Stop()
     [Console]::Out.WriteLine('OK|' + $req.id + '|' + $sw.ElapsedMilliseconds + '|' + $taskbarSent.ToInt64() + '|' + $broadcastSent.ToInt64() + '|' + $taskbarError + '|' + $broadcastError + '|' + $taskbarAttempts)
+    if ($req.diag) {
+      Write-NpSample 'after-notify' $req
+      Start-Sleep -Milliseconds 300
+      Write-NpSample 'plus-300ms' $req
+      Start-Sleep -Milliseconds 2700
+      Write-NpSample 'plus-3000ms' $req
+    }
   } catch {
     [Console]::Out.WriteLine('ERR|' + $req.id + '|' + ($_.Exception.Message -replace '[\r\n]+', ' '))
   }
 }`;
+// ---- Instrumentación del acento (solo diagnóstico: no cambia lo que se escribe en Windows) ----
+// Escribe accent-diagnostic.log en userData, con saltos de línea reales. Poner ACCENT_DIAG = false para apagarla.
+const ACCENT_DIAG = true;
+function accentTrace(stage, data) {
+  if (!ACCENT_DIAG) return;
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'accent-diagnostic.log'),
+      JSON.stringify({ time: new Date().toISOString(), stage, ...data }) + '\n', 'utf8');
+  } catch (e) {}
+}
 let accentWorker = null;
 let accentSeq = 0;
 let accentWarm = false;
@@ -130,12 +203,19 @@ function ensureAccentWorker() {
       const line = output.slice(0, index).trim();
       output = output.slice(index + 1);
       if (!line) continue;
+      if (line.startsWith('DIAG|')) {
+        const first = line.indexOf('|'), second = line.indexOf('|', first + 1);
+        let sample = null;
+        try { sample = JSON.parse(line.slice(second + 1)); } catch (e) { sample = { raw: line.slice(second + 1) }; }
+        accentTrace('worker-sample', { id: line.slice(first + 1, second), ...sample });
+        continue;
+      }
       const parts = line.split('|');
       const pending = accentPending.get(parts[1]);
       if (!pending) continue;
       clearTimeout(pending.timer);
       accentPending.delete(parts[1]);
-      if (parts[0] === 'OK') { accentWarm = true; pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null, taskbarAttempts: Number(parts[7]) || 1 }); }
+      if (parts[0] === 'OK') { accentWarm = true; accentTrace('worker-ok', { id: parts[1], durationMs: Number(parts[2]) || null, taskbarResult: parts[3], broadcastResult: parts[4], taskbarError: parts[5], broadcastError: parts[6], taskbarAttempts: parts[7] }); pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null, taskbarAttempts: Number(parts[7]) || 1 }); }
       else pending.reject(new Error(parts.slice(2).join('|') || 'Error escribiendo el acento.'));
     }
   });
@@ -150,13 +230,14 @@ function writeAccentWithWorker(payload) {
     let proc;
     try { proc = ensureAccentWorker(); } catch (error) { reject(error); return; }
     const id = String(++accentSeq);
+    accentTrace('worker-send', { id, hex: payload.hex || null, pendingBefore: accentPending.size });
     // El primer pedido espera además la compilación inicial del tipo.
     const timer = setTimeout(() => {
       accentPending.delete(id);
       reject(new Error('Windows tardó demasiado en aplicar el acento.'));
     }, accentWarm ? 15000 : 40000);
     accentPending.set(id, { resolve, reject, timer });
-    proc.stdin.write(JSON.stringify({ id, ...payload }) + '\n', error => {
+    proc.stdin.write(JSON.stringify({ id, diag: ACCENT_DIAG, ...payload }) + '\n', error => {
       if (!error) return;
       clearTimeout(timer);
       accentPending.delete(id);
@@ -179,7 +260,7 @@ async function applyWindowsAccent(hex) {
   let method = 'persistent-worker';
   let workerResult = null;
   try {
-    workerResult = await writeAccentWithWorker({ value: abgr, palette: Buffer.from(palette).toString('base64'), autoOff });
+    workerResult = await writeAccentWithWorker({ value: abgr, palette: Buffer.from(palette).toString('base64'), autoOff, hex: '#' + raw.toLowerCase() });
   } catch (workerError) {
     method = 'fallback-powershell';
     console.warn('[Windows Accent] Falló el escritor persistente; se usa el método de un solo uso:', workerError);
@@ -198,9 +279,13 @@ let latestWindowsAccentRequestId = 0;
 function queueWindowsAccent(hex, requestId) {
   return new Promise((resolve, reject) => {
     const id = Number(requestId) || 0;
-    if (id && id < latestWindowsAccentRequestId) { resolve({ superseded: true }); return; }
+    accentTrace('queue-enter', { hex, requestId: id, latestId: latestWindowsAccentRequestId, applying: applyingWindowsAccent, queuedHex: queuedWindowsAccent ? queuedWindowsAccent.hex : null });
+    if (id && id < latestWindowsAccentRequestId) { accentTrace('queue-dropped-older', { hex, requestId: id }); resolve({ superseded: true }); return; }
     if (id) latestWindowsAccentRequestId = id;
-    if (queuedWindowsAccent) queuedWindowsAccent.resolve({ superseded: true });
+    if (queuedWindowsAccent) {
+      accentTrace('queue-superseded-pending', { droppedHex: queuedWindowsAccent.hex, droppedRequestId: queuedWindowsAccent.requestId, byHex: hex, byRequestId: id });
+      queuedWindowsAccent.resolve({ superseded: true });
+    }
     queuedWindowsAccent = { hex, requestId: id, resolve, reject };
     drainWindowsAccentQueue();
   });
@@ -212,10 +297,13 @@ async function drainWindowsAccentQueue() {
     while (queuedWindowsAccent) {
       const current = queuedWindowsAccent;
       queuedWindowsAccent = null;
+      accentTrace('apply-start', { hex: current.hex, requestId: current.requestId });
       try {
         const applied = await applyWindowsAccent(current.hex);
+        accentTrace('apply-end', { hex: current.hex, requestId: current.requestId, method: applied.method, totalMs: applied.totalMs });
         current.resolve({ ok: true, ...applied });
       } catch (error) {
+        accentTrace('apply-error', { hex: current.hex, requestId: current.requestId, error: error?.message || String(error) });
         current.reject(error);
       }
     }
@@ -842,3 +930,5 @@ if (!gotLock) {
     if (app.isPackaged && !isPortableBuild()) setTimeout(() => checkForAppUpdates(false), 12000);
   });
 }
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
