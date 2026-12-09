@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -29,10 +29,18 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: gradle assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: NowPlaying-Island-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Prepare APK with stable filename
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk NowPlaying-Island.apk
+      - name: Publish direct APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-island-latest"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "NowPlaying Island - última versión" \
+              --notes "Descarga directa del APK más reciente de la rama android-island. Se actualiza automáticamente con cada build exitosa." \
+              --prerelease \
+              --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" NowPlaying-Island.apk --clobber
