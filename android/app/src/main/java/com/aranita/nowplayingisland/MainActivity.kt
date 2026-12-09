@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private var connected by mutableStateOf(false)
     private var mediaAccess by mutableStateOf(false)
     private var notificationPermission by mutableStateOf(false)
+    private var notificationPermissionAsked by mutableStateOf(false)
     private lateinit var notificationPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>
     private var androidMediaEnabled by mutableStateOf(true)
     private var spotifyConnectEnabled by mutableStateOf(false)
@@ -41,6 +42,8 @@ class MainActivity : ComponentActivity() {
         spotify = SpotifyAuth(this)
         notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             notificationPermission = granted
+            notificationPermissionAsked = true
+            settings.edit().putBoolean("notification_permission_asked", true).apply()
             message = if (granted) "Notificaciones permitidas." else "Notificaciones rechazadas. Podés seguir; algunas funciones del aviso del servicio podrían estar limitadas."
         }
         refreshState()
@@ -53,6 +56,7 @@ class MainActivity : ComponentActivity() {
                     hasOverlayPermission = Settings.canDrawOverlays(this),
                     hasMediaAccess = mediaAccess,
                     hasNotificationPermission = notificationPermission,
+                    hasAskedNotificationPermission = notificationPermissionAsked,
                     spotifyConnected = connected,
                     androidMediaEnabled = androidMediaEnabled,
                     spotifyConnectEnabled = spotifyConnectEnabled,
@@ -99,6 +103,7 @@ class MainActivity : ComponentActivity() {
         connected = spotify.isConnected()
         mediaAccess = hasMediaNotificationAccess()
         notificationPermission = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        notificationPermissionAsked = settings.getBoolean("notification_permission_asked", false)
         androidMediaEnabled = settings.getBoolean("android_media_enabled", true)
         spotifyConnectEnabled = settings.getBoolean("spotify_connect_enabled", false)
     }
@@ -137,6 +142,7 @@ private fun HomeScreen(
     hasOverlayPermission: Boolean,
     hasMediaAccess: Boolean,
     hasNotificationPermission: Boolean,
+    hasAskedNotificationPermission: Boolean,
     spotifyConnected: Boolean,
     androidMediaEnabled: Boolean,
     spotifyConnectEnabled: Boolean,
@@ -209,7 +215,7 @@ private fun HomeScreen(
                 Text("CONFIGURACIÓN INICIAL", color = Color.White, style = MaterialTheme.typography.titleMedium)
                 Text("Vamos permiso por permiso. Te explicamos para qué sirve y Android muestra su propia pantalla para que decidas.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
                 val nextStep = when {
-                    !hasNotificationPermission -> 0
+                    !hasNotificationPermission && !hasAskedNotificationPermission -> 0
                     !hasOverlayPermission -> 1
                     androidMediaEnabled && !hasMediaAccess -> 2
                     else -> -1
@@ -234,7 +240,10 @@ private fun HomeScreen(
                     else -> {
                         Text("✓ CONFIGURACIÓN COMPLETA", color = Color(0xFF9DDCCF), style = MaterialTheme.typography.titleSmall)
                         Text("Los permisos necesarios están listos. Podés activar la isla.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
-                        if (!hasNotificationPermission) Text("Notificaciones opcionales rechazadas.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                        if (!hasNotificationPermission) {
+                            Text("Notificaciones opcionales no concedidas. No te volveremos a preguntar automáticamente.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = onRequestNotifications) { Text("Volver a solicitar notificaciones") }
+                        }
                     }
                 }
                 HorizontalDivider(color = Color(0xFF353540))
