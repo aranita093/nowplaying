@@ -81,11 +81,27 @@ jobs:
           Get-FileHash $msix -Algorithm SHA256 | Format-List
           "MSIX_PATH=$msix" >> $env:GITHUB_ENV
 
-      - name: Install Inno Setup
+      - name: Locate or install Inno Setup
         shell: pwsh
         run: |
-          choco install innosetup --yes --no-progress
-          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup" -Filter "ISCC.exe" -Recurse | Select-Object -First 1
+          $roots = @("${env:ProgramFiles(x86)}\\Inno Setup", "${env:ProgramFiles}\\Inno Setup")
+          $iscc = $null
+          foreach ($root in $roots) {
+            if (Test-Path $root) {
+              $iscc = Get-ChildItem $root -Filter "ISCC.exe" -Recurse | Select-Object -First 1
+              if ($iscc) { break }
+            }
+          }
+          if (-not $iscc) {
+            choco install innosetup --yes --no-progress --execution-timeout=180
+            if ($LASTEXITCODE -ne 0) { throw "Chocolatey could not install Inno Setup." }
+            foreach ($root in $roots) {
+              if (Test-Path $root) {
+                $iscc = Get-ChildItem $root -Filter "ISCC.exe" -Recurse | Select-Object -First 1
+                if ($iscc) { break }
+              }
+            }
+          }
           if (-not $iscc) { throw "Inno Setup compiler was not found." }
           "ISCC_PATH=$($iscc.FullName)" >> $env:GITHUB_ENV
 
