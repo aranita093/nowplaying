@@ -579,7 +579,7 @@ ipcMain.handle('np:rgb:apply', async (e, hex) => {
 });
 ipcMain.handle('np:rgb:settings', e => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return false;
-  shell.openExternal('ms-settings:personalization-dynamiclighting').catch(() => {});
+  shell.openExternal('ms-settings:personalization-lighting').catch(() => {});
   return true;
 });
 
