@@ -1,0 +1,1581 @@
+<!-- Temporary G203 cover-palette preview. Kept separate from the stable nowplaying.html. -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<script>if (location.hash === '#ajustes') document.documentElement.classList.add('setup-pending');</script>
+<title>Now Playing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--s:1;--accent:#ffffff}
+*{box-sizing:border-box;margin:0}
+html,body{background:transparent;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding:20px;overflow:hidden}
+
+/* ---------- Widget ---------- */
+#stage{zoom:var(--s);display:inline-block}
+.card{
+  position:relative;width:380px;padding:14px;border-radius:28px;overflow:hidden;
+  display:flex;align-items:center;gap:14px;
+  color:var(--fg);background:var(--base);
+  box-shadow:0 12px 40px rgba(0,0,0,.30),inset 0 0 0 .5px var(--stroke);
+  opacity:0;transform:translateY(10px) scale(.96);
+  transition:opacity .5s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.2,.8,.2,1);
+}
+.card.show{opacity:1;transform:none}
+.card.settings-updating{animation:settingsSettle .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes settingsSettle{from{opacity:.82;transform:translateY(3px) scale(.99)}to{opacity:1;transform:none}}
+#viz-wrap{display:none;position:relative;width:380px;height:44px;margin-top:8px;overflow:hidden;border-radius:14px;background:rgba(13,16,21,.48);border:1px solid rgba(255,255,255,.11);box-shadow:0 6px 20px rgba(0,0,0,.16)}
+#stage.viz-on #viz-wrap{display:block}
+#viz-canvas{display:block;width:100%;height:100%}
+#viz-status{position:absolute;right:8px;top:6px;padding:3px 7px;border-radius:99px;background:rgba(0,0,0,.48);color:#d8ffe5;font-size:9px;line-height:1.2;letter-spacing:.02em;opacity:0;pointer-events:none;transition:opacity .2s}
+#viz-status.on{opacity:1}
+#stage[data-layout=compact] #viz-wrap{width:310px;height:36px}
+#stage[data-layout=bar] #viz-wrap{width:760px;height:48px}
+.card[data-theme=dark]{--fg:#fff;--base:rgba(28,28,30,.88);--veil:rgba(28,28,30,.50);--stroke:rgba(255,255,255,.16);--sub:rgba(255,255,255,.62);--track:rgba(255,255,255,.22)}
+.card[data-theme=light]{--fg:#1d1d1f;--base:rgba(250,250,252,.88);--veil:rgba(255,255,255,.52);--stroke:rgba(0,0,0,.08);--sub:rgba(0,0,0,.55);--track:rgba(0,0,0,.13)}
+.bgart{position:absolute;inset:0;background-size:cover;background-position:center;z-index:0}
+.bgart.live{inset:-50px;filter:blur(38px) saturate(1.8)}
+.card::before{content:"";position:absolute;inset:0;background:var(--veil);z-index:1}
+.cw,.info,.sp{position:relative;z-index:2}
+
+.cw{flex:none}
+.cover{
+  width:88px;height:88px;border-radius:18px;background-size:cover;background-position:center;background-color:var(--track);
+  box-shadow:0 8px 22px rgba(0,0,0,.35);
+}
+.card[data-cover=round] .cover{border-radius:50%;position:relative;animation:spin 20s linear infinite;animation-play-state:paused}
+.card[data-cover=round].playing .cover{animation-play-state:running}
+.card[data-cover=round] .cover::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px;border-radius:50%;background:#1c1c1e;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.info{flex:1;min-width:0}
+.mq{overflow:hidden;white-space:nowrap}
+.mq>span{display:inline-block;will-change:transform}
+.mq .g{display:inline-block;width:56px}
+.mq.run{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+.mq.run>span{animation:mq var(--dur,10s) linear infinite}
+@keyframes mq{0%,14%{transform:translateX(0)}100%{transform:translateX(var(--d))}}
+.title-line{display:flex;align-items:center;gap:7px;min-width:0;margin-right:26px}
+.title-line .t{flex:1;min-width:0;margin-right:0}
+.explicit-badge{display:none;flex:none;align-items:center;justify-content:center;width:17px;height:17px;border-radius:4px;background:rgba(255,255,255,.17);color:var(--fg);font-size:10px;font-weight:800;line-height:1;letter-spacing:-.04em;border:1px solid var(--stroke)}
+.explicit-badge.on{display:inline-flex}
+.t{font-size:19px;font-weight:600;letter-spacing:-.015em;line-height:1.25}
+.a{font-size:14px;font-weight:500;color:var(--sub);line-height:1.35;margin-top:1px}
+.card:not(.nologo) .title-line{margin-right:26px}
+.prog{margin-top:12px}
+.bar{height:4px;border-radius:4px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent);transition:background-color .6s}
+.card.smooth .bar i{transition:width .3s linear,background-color .6s}
+.times{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;font-weight:500;color:var(--sub);font-variant-numeric:tabular-nums}
+.sp{position:absolute;top:15px;right:17px;width:17px;height:17px;color:var(--fg);opacity:.5}
+
+.pop{animation:pop .55s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{opacity:0;transform:translateY(7px) scale(.98)}to{opacity:1;transform:none}}
+
+/* compacto */
+.card[data-layout=compact]{width:310px;padding:8px 20px 8px 8px;border-radius:999px;gap:11px}
+.card[data-layout=compact] .cover{width:50px;height:50px;border-radius:25px;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.card[data-layout=compact][data-cover=square] .cover{border-radius:13px}
+.card[data-layout=compact] .title-line{margin-right:0}
+.card[data-layout=compact] .t{font-size:14px;margin-right:0}
+.card[data-layout=compact] .explicit-badge{width:15px;height:15px;font-size:9px}
+.card[data-layout=compact] .a{font-size:12px}
+.card[data-layout=compact] .prog{margin-top:6px}
+.card[data-layout=compact] .bar{height:3px}
+.card[data-layout=compact] .times,.card[data-layout=compact] .sp{display:none}
+.card[data-layout=compact] .cover::after{width:10px;height:10px;margin:-5px}
+
+.noprog .prog{display:none}
+.notime .times{display:none}
+.noart .bgart{display:none}
+.nologo .sp{display:none}
+.notime #tc,.notime #td{display:none}
+
+/* cambio de canción */
+.t{--i:0}.a{--i:1}.prog{--i:2}.nx{--i:3}
+.t,.a,.prog,.nx{transition:opacity .1s ease,transform .1s ease}
+.info.out .t,.info.out .a,.info.out .prog,.info.out .nx{opacity:0;transform:translateY(-6px)}
+.info.anim .t,.info.anim .a,.info.anim .prog,.info.anim .nx{animation:textIn .55s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 45ms)}
+@keyframes textIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.cw.cin{animation:coverIn .8s cubic-bezier(.2,.8,.2,1)}
+@keyframes coverIn{from{transform:scale(.88)}to{transform:none}}
+.gcover{position:absolute;left:0;top:0;pointer-events:none;animation:ghostOut .7s ease forwards!important}
+@keyframes ghostOut{to{opacity:0;transform:scale(1.08)}}
+.gbg{animation:fadeOut .8s ease forwards;will-change:opacity}
+@keyframes fadeOut{to{opacity:0}}
+.card.notrans .info.anim .t,.card.notrans .info.anim .a,.card.notrans .info.anim .prog,.card.notrans .info.anim .nx{animation:none}
+.card.notrans .cw.cin{animation:none}
+.card.notrans .info.out .t,.card.notrans .info.out .a,.card.notrans .info.out .prog,.card.notrans .info.out .nx{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.info.anim .t,.info.anim .a,.info.anim .prog,.info.anim .nx{animation:none!important}.gcover,.gbg{display:none}}
+
+/* transición en ola */
+.ch{display:inline-block;white-space:pre}
+.wout .ch{animation:chOut .26s cubic-bezier(.5,0,1,1) forwards;animation-delay:var(--d,0s)}
+.wout-blk{animation:chOut .26s cubic-bezier(.5,0,1,1) forwards;animation-delay:var(--wd,0s)}
+.win .ch{animation:chIn .42s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:var(--d,0s)}
+.win-blk{animation:chIn .42s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:var(--wd,0s)}
+@keyframes chOut{to{opacity:0;transform:translateY(-14px)}}
+@keyframes chIn{from{opacity:0;transform:translateY(14px)}}
+/* transiciones adicionales */
+.info.tx-out-fade .t,.info.tx-out-fade .a,.info.tx-out-fade .prog,.info.tx-out-fade .nx{animation:txFadeOut .18s ease forwards}
+.info.tx-in-fade .t,.info.tx-in-fade .a,.info.tx-in-fade .prog,.info.tx-in-fade .nx{animation:txFadeIn .42s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 45ms)}
+@keyframes txFadeOut{to{opacity:0;filter:blur(3px)}}
+@keyframes txFadeIn{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:blur(0)}}
+.info.tx-out-slide{animation:txSlideOut .2s cubic-bezier(.4,0,1,1) forwards}
+.info.tx-in-slide{animation:txSlideIn .48s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes txSlideOut{to{opacity:0;transform:translateX(-24px)}}
+@keyframes txSlideIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+.info.tx-out-zoom{animation:txZoomOut .2s ease-in forwards}
+.info.tx-in-zoom{animation:txZoomIn .5s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes txZoomOut{to{opacity:0;transform:scale(.92)}}
+@keyframes txZoomIn{from{opacity:0;transform:scale(1.045)}to{opacity:1;transform:scale(1)}}
+
+
+/* easter egg */
+.ib{display:none;position:absolute;top:13px;right:16px;width:50px;height:18px;z-index:2;overflow:visible;--ibc:color-mix(in srgb,var(--fg) 80%,var(--accent));filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
+.ib .px{fill:url(#ibg);stroke:var(--ibe);stroke-width:.35;stroke-linejoin:miter}
+.card[data-theme=dark] .ib,.card[data-theme=glass] .ib{--ibe:rgba(255,255,255,.55)}
+.card[data-theme=light] .ib{--ibe:rgba(255,255,255,.8);filter:drop-shadow(0 1px 2px rgba(0,0,0,.18))}
+.card.illit{--ibc:color-mix(in srgb,var(--fg) 80%,var(--accent))}
+.card.illit .sp{display:none}
+.card.illit:not(.nologo) .ib{display:block}
+.card.illit:not(.nologo) .t{margin-right:62px}
+.card[data-layout=bar] .ib{top:50%;right:22px;margin-top:-9px}
+.card[data-layout=compact] .ib{display:none!important}
+.card.illit.hello .ib{animation:ibPop .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes ibPop{0%{transform:scale(.4);opacity:0}40%{transform:scale(1.25)}100%{transform:none;opacity:1}}
+.eg{position:absolute;left:50%;top:50%;font-size:13px;line-height:1;pointer-events:none;opacity:0;color:var(--c);z-index:3;animation:egg 1.1s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--w,0s)}
+@keyframes egg{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}20%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1) rotate(var(--r))}}
+.pxl{position:absolute;inset:0;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(6,1fr);overflow:hidden;pointer-events:none;z-index:3}
+.pxl i{background:var(--c);opacity:0;animation:pxl .9s steps(4) forwards;animation-delay:var(--w)}
+@keyframes pxl{0%{opacity:0}30%{opacity:.95}100%{opacity:0}}
+
+/* próxima canción */
+.nx{display:block;height:18px;line-height:18px;margin-top:8px;font-size:12px;font-weight:500;color:var(--sub);opacity:0;transition:opacity .45s ease}
+.nx.on{opacity:1}
+.nonext .nx,.card[data-layout=compact] .nx,.card[data-layout=bar] .nx{display:none}
+
+/* Liquid Glass */
+.card[data-theme=glass]{--fg:#fff;--base:rgba(40,40,50,.45);--veil:rgba(10,10,20,.12);--stroke:rgba(255,255,255,.35);--sub:rgba(255,255,255,.80);--track:rgba(255,255,255,.28);
+  box-shadow:0 14px 44px rgba(0,0,0,.32),inset 0 1.5px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.14),inset 0 0 0 .5px var(--stroke);
+  text-shadow:0 1px 8px rgba(0,0,0,.25)}
+.card[data-theme=glass] .bgart.live{filter:blur(34px) saturate(2.3) brightness(1.08)}
+.card[data-theme=glass]::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(135deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,.06) 38%,rgba(255,255,255,0) 60%,rgba(255,255,255,.14) 100%)}
+.card[data-theme=glass] .cover{box-shadow:0 10px 28px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.28)}
+.card[data-theme=glass][data-layout=card]{border-radius:38px}
+.card[data-theme=glass][data-layout=card][data-cover=square] .cover{border-radius:25px}
+
+/* barra larga */
+.card[data-layout=bar]{width:760px;padding:12px 26px 12px 12px;border-radius:999px;gap:16px}
+.card[data-layout=bar]:not(.nologo){padding-right:56px}
+.card[data-layout=bar] .cover{width:64px;height:64px;border-radius:32px;box-shadow:0 5px 14px rgba(0,0,0,.3)}
+.card[data-layout=bar][data-cover=square] .cover{border-radius:16px}
+.card[data-layout=bar] .cover::after{width:12px;height:12px;margin:-6px}
+.card[data-layout=bar] .info{display:grid;grid-template-columns:250px 1fr;column-gap:22px;align-items:center}
+.card[data-layout=bar] .title-line{grid-column:1;grid-row:1;margin-right:0}
+.card[data-layout=bar] .t{font-size:17px;margin-right:0}
+.card[data-layout=bar] .explicit-badge{width:16px;height:16px;font-size:9px}
+.card[data-layout=bar] .a{grid-column:1;grid-row:2;font-size:13px;margin-top:0}
+.card[data-layout=bar] .prog{grid-column:2;grid-row:1/3;margin-top:0;display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:10px}
+.card[data-layout=bar] .times{display:contents}
+.card[data-layout=bar] #tc{order:1}
+.card[data-layout=bar] .bar{order:2}
+.card[data-layout=bar] #td{order:3}
+.card[data-layout=bar] .sp{top:50%;right:22px;margin-top:-8.5px}
+
+/* ---------- Modo overlay (app de Windows) ---------- */
+.ctl{display:none}
+body.app{padding:48px;user-select:none;-webkit-user-select:none;cursor:default}
+body.app #stage{zoom:1;transform:scale(var(--s));transform-origin:0 0}
+body.app .ctl{display:flex;justify-content:center;gap:8px;margin-top:12px;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
+body.app #stage:hover .ctl{opacity:1;transform:none;pointer-events:auto}
+.ctl button{width:46px;height:38px;border:0;border-radius:19px;display:grid;place-items:center;cursor:pointer;color:var(--cf);background:var(--cbg);
+  box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 0 0 .5px var(--cstroke);transition:transform .15s ease,box-shadow .2s}
+.ctl button:hover{transform:scale(1.07)}
+.ctl button:active{transform:scale(.94)}
+.ctl button.active{background:#1ed760;color:#07130b;box-shadow:0 0 0 2px rgba(30,215,96,.28),0 6px 18px rgba(0,0,0,.28)}
+.ctl svg{width:18px;height:18px;fill:currentColor}
+#stage[data-theme=dark]{--cf:#fff;--cbg:rgba(28,28,30,.88);--cstroke:rgba(255,255,255,.16)}
+#stage[data-theme=light]{--cf:#1d1d1f;--cbg:rgba(250,250,252,.92);--cstroke:rgba(0,0,0,.08)}
+#stage[data-theme=glass]{--cf:#fff;--cbg:rgba(70,70,85,.55);--cstroke:rgba(255,255,255,.35)}
+.ctl.err button{box-shadow:0 0 0 2px #ff453a}
+
+/* ---------- Panel de ajustes: dark-first ---------- */
+html.setup-pending,html.setup-pending body{background:#090b0f}
+#setup{display:none}
+body.setup{background:#090b0f;color:#f4f5f7;overflow:auto;padding:0;color-scheme:dark}
+body.setup #setup{display:block}
+.wrap{max-width:760px;margin:0 auto;padding:42px 22px 84px}
+h1{font-size:34px;font-weight:750;letter-spacing:-.035em;color:#f7f8fa}
+.lead{color:#9ba3ae;font-size:15px;margin-top:7px;line-height:1.55;max-width:620px}
+.panel{background:linear-gradient(145deg,#171b22,#12151b);border:1px solid #252b35;border-radius:22px;padding:24px;margin-top:18px;box-shadow:0 14px 38px rgba(0,0,0,.22)}
+.panel h2{font-size:18px;font-weight:650;letter-spacing:-.015em;margin-bottom:13px;color:#f5f7fa}
+.panel p,.panel li{font-size:14px;line-height:1.55;color:#b7bec8}
+.panel ol{padding-left:20px;display:grid;gap:7px}
+.panel a{color:#78aaff;text-decoration:none}
+.panel a:hover{color:#a7c7ff;text-decoration:underline}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.box{display:flex;gap:9px;margin-top:12px;align-items:center}
+input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid #343c49;font:inherit;font-size:14px;background:#0d1117;color:#f2f4f7}
+input[type=text]:focus,select:focus{outline:2px solid #1ed760;outline-offset:2px}
+button{font:inherit;font-size:14px;font-weight:600;padding:11px 16px;border:1px solid #343c49;border-radius:12px;background:#252b35;color:#f4f6f8;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}
+button:hover{background:#303846;border-color:#465163}
+button:active{transform:scale(.98)}
+button.sec{background:#202630;color:#e6eaf0}
+button.sec:hover{background:#2b3441}
+button.spotify-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;background:#1ed760;border-color:#1ed760;color:#07130b;font-weight:750;padding:12px 18px;box-shadow:0 5px 18px rgba(30,215,96,.14)}
+button.spotify-btn:hover{background:#35e875;border-color:#35e875}
+button.spotify-btn:disabled{opacity:.38;cursor:not-allowed}
+button.spotify-btn svg{width:22px;height:22px;fill:currentColor;flex:none}
+.status{margin-top:10px;font-size:13.5px;color:#9ba3ae}
+.status.ok{color:#65df91;font-weight:600}
+.status.err{color:#ff7b83}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px 18px}
+.grid label{display:grid;gap:7px;font-size:13px;font-weight:550;color:#aeb7c3}
+select{padding:11px 12px;border-radius:12px;border:1px solid #343c49;font:inherit;font-size:14px;background:#0d1117;color:#f2f4f7}
+input[type=color]{width:100%;height:42px;border:1px solid #343c49;border-radius:12px;background:#0d1117;padding:3px}
+input[type=range]{width:100%;accent-color:#1ed760}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:11px 18px;margin-top:17px}
+.checks label{display:flex;align-items:center;gap:9px;font-size:13.5px;color:#d5dae1}
+.checks input{width:17px;height:17px;accent-color:#1ed760}
+#preview{margin-top:17px;border:1px solid #29313c;border-radius:17px;padding:28px;overflow:auto;min-height:170px;background:conic-gradient(#202630 25%,#171c24 0 50%,#202630 0 75%,#171c24 0) 0 0/20px 20px}
+.step{display:flex;gap:14px;padding:14px 0;border-top:1px solid #292f39}
+.step:first-of-type{border-top:0}
+.step .num{flex:none;width:28px;height:28px;border-radius:50%;background:#28313d;color:#e8edf4;font-size:14px;font-weight:700;display:grid;place-items:center;transition:background .2s}
+.step.done .num{background:#1f9e52;color:transparent;position:relative}
+.step.done .num::after{content:"✓";color:#fff;position:absolute}
+.step .sb{flex:1;min-width:0}
+.step .sb>b{font-size:15px;color:#f0f3f7}
+.step .sb p{margin-top:3px}
+#adv>summary{cursor:pointer;font-size:14px;font-weight:650;color:#8db5ff;list-style:none;padding:3px 0}
+#adv>summary::-webkit-details-marker{display:none}
+#adv[open]>summary.only{display:none}
+.hint{margin-top:6px;font-size:13px;color:#a2aab5;min-height:18px}
+.hint.ok{color:#65df91}
+.hint.err{color:#ff7b83}
+button:disabled{opacity:.4;cursor:not-allowed}
+.warn{background:#352716;color:#f4c27c;border:1px solid #5a4022;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none;line-height:1.45}
+@media (max-width:560px){.grid,.checks{grid-template-columns:1fr}.wrap{padding:28px 16px 60px}.panel{padding:19px}}
+@media (prefers-reduced-motion:reduce){.card,.pop,.mq.run>span,.info.tx-out-fade,.info.tx-in-fade,.info.tx-out-slide,.info.tx-in-slide,.info.tx-out-zoom,.info.tx-in-zoom{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="wrap">
+    <h1>Now Playing</h1>
+    <p class="lead">Mostrá en tu stream lo que estás escuchando en Spotify. Se conecta una sola vez y se actualiza solo.</p>
+
+    <div class="panel" id="appPanel" style="display:none">
+      <h2>Overlay de Windows</h2>
+      <p>Estás en los ajustes de la app: conectá Spotify acá abajo y todo lo que cambies en "Personalizar" se aplica solo al overlay. No hace falta copiar ningún link.</p>
+      <div class="status" id="appStatus"></div>
+    </div>
+
+    <div class="panel">
+      <h2>1. Conectar Spotify</h2>
+      <div id="quick" style="display:none">
+        <p>Tocá el botón, aceptá en Spotify y listo. No hace falta copiar nada.</p>
+        <div class="box"><button class="spotify-btn" id="connectQuick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0Zm5.49 17.31a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.07-10.56-1.13a.75.75 0 1 1-.33-1.46c4.58-1.05 8.52-.6 11.67 1.31.36.22.48.68.25 1.03Zm1.47-3.27a.94.94 0 0 1-1.29.31c-3.22-1.98-8.13-2.55-11.94-1.4a.94.94 0 1 1-.55-1.8c4.35-1.32 9.77-.68 13.48 1.6.44.27.58.85.3 1.29Zm.13-3.4C15.22 8.3 8.86 8.12 5.2 9.27a1.13 1.13 0 1 1-.68-2.15c4.2-1.27 11.2-1.02 15.7 1.65a1.13 1.13 0 0 1-1.13 1.87Z"/></svg><span>Conectar con Spotify</span></button></div>
+      </div>
+      <details id="adv" open>
+        <summary id="advSum">Pasos para conectar</summary>
+        <div class="step" id="st1"><span class="num">1</span><div class="sb">
+          <b>Creá tu app en Spotify</b>
+          <p>Es gratis y se hace una sola vez. Ponele cualquier nombre y descripción. Spotify pide que la cuenta que la crea tenga Premium.</p>
+          <div class="box"><button class="sec" id="openDash">Abrir Spotify Dashboard</button></div>
+        </div></div>
+        <div class="step" id="st2"><span class="num">2</span><div class="sb">
+          <b>Copiá esta dirección</b>
+          <p>En tu app, buscá <b>Redirect URIs</b>, pegá la dirección de abajo (exacta, sin espacios) y tildá <b>Web API</b>. Después guardá. En NowPlaying para Windows se usa el navegador predeterminado y esta dirección local para volver a la app.</p>
+          <div class="box"><input type="text" id="ruri" readonly><button class="sec" id="copyRuri">Copiar</button></div>
+          <div class="warn" id="httpsWarn">Este archivo tiene que estar alojado en una dirección https (por ejemplo GitHub Pages). Abierto desde tu compu como archivo, Spotify no deja iniciar sesión.</div>
+        </div></div>
+        <div class="step" id="st3"><span class="num">3</span><div class="sb">
+          <b>Pegá tu Client ID</b>
+          <p>Está en la pantalla de tu app, arriba. Copialo y tocá "Pegar".</p>
+          <div class="box"><input type="text" id="cid" placeholder="Client ID (32 letras y números)" autocomplete="off" spellcheck="false"><button class="sec" id="pasteCid">Pegar</button></div>
+          <div class="hint" id="cidHint"></div>
+          <div class="box"><button class="spotify-btn" id="connect" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0Zm5.49 17.31a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.07-10.56-1.13a.75.75 0 1 1-.33-1.46c4.58-1.05 8.52-.6 11.67 1.31.36.22.48.68.25 1.03Zm1.47-3.27a.94.94 0 0 1-1.29.31c-3.22-1.98-8.13-2.55-11.94-1.4a.94.94 0 1 1-.55-1.8c4.35-1.32 9.77-.68 13.48 1.6.44.27.58.85.3 1.29Zm.13-3.4C15.22 8.3 8.86 8.12 5.2 9.27a1.13 1.13 0 1 1-.68-2.15c4.2-1.27 11.2-1.02 15.7 1.65a1.13 1.13 0 0 1-1.13 1.87Z"/></svg><span>Conectar con Spotify</span></button></div>
+        </div></div>
+      </details>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="panel">
+      <h2>2. Personalizar</h2>
+      <div class="grid">
+        <label>Tema<select id="c-theme"><option value="dark">Oscuro</option><option value="light">Claro</option><option value="glass">Liquid Glass</option></select></label>
+        <label>Formato<select id="c-layout"><option value="card">Tarjeta</option><option value="compact">Compacto</option><option value="bar">Barra larga</option></select></label>
+        <label>Portada<select id="c-cover"><option value="square">Cuadrada</option><option value="round">Redonda (gira como vinilo)</option></select></label>
+        <label>Color de la barra<input type="color" id="c-accent" value="#ffffff"></label>
+        <label style="grid-column:1/-1">Tamaño<input type="range" id="c-scale" min="0.6" max="1.8" step="0.05"></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-progress">Barra de progreso</label>
+        <label><input type="checkbox" id="c-time">Tiempos</label>
+        <label><input type="checkbox" id="c-art">Fondo con la portada</label>
+        <label><input type="checkbox" id="c-logo">Logo de Spotify</label>
+        <label><input type="checkbox" id="c-hide">Ocultar cuando está en pausa</label>
+        <label><input type="checkbox" id="c-auto">Color según la portada</label>
+        <label><input type="checkbox" id="c-next">Mostrar la próxima canción</label>
+        <label><input type="checkbox" id="c-explicit">Mostrar etiqueta E (Explicit)</label>
+      </div>
+      <h3 style="font-size:15px;font-weight:600;margin:18px 0 4px">Calidad visual</h3>
+      <p style="font-size:13px;color:#6e6e73;margin-bottom:10px">Más efectos se ven mejor pero gastan más CPU. En una PC básica dejá "Equilibrado"; en una más potente podés subirlo.</p>
+      <div class="grid">
+        <label>Estilo de transición<select id="c-tx"><option value="wave">Ola · letras en secuencia</option><option value="classic">Clásica · entrada escalonada</option><option value="fade">Fundido · suave</option><option value="slide">Deslizamiento · lateral</option><option value="zoom">Zoom · profundidad</option></select></label>
+        <label>Preajuste<select id="c-preset"><option value="save">Ahorro (PC muy básica)</option><option value="bal">Equilibrado</option><option value="max">Máxima calidad (PC potente)</option><option value="custom">Personalizado</option></select></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-trans">Animaciones al cambiar de canción</label>
+        <label><input type="checkbox" id="c-smooth">Barra y texto en movimiento fluido</label>
+        <label><input type="checkbox" id="c-blur">Fondo desenfocado en vivo (más nítido, gasta más)</label>
+        <label><input type="checkbox" id="c-egg">Sorpresas ✨</label>
+      </div>
+      <h3 style="font-size:15px;font-weight:600;margin:22px 0 4px">Visualizador musical</h3>
+      <div class="checks">
+        <label><input type="checkbox" id="c-viz">Activar visualizador</label>
+      </div>
+      <div class="grid" style="margin-top:13px">
+        <label>Modo<select id="c-viz-mode"><option value="smart">Inteligente · animación adaptativa</option><option value="audio">Audio real · espectro de Windows</option></select></label>
+        <label>Calidad<select id="c-viz-quality"><option value="auto">Automática</option><option value="low">Baja · máximo rendimiento</option><option value="medium">Media · equilibrada</option><option value="high">Alta · más detalle</option></select></label>
+        <label style="grid-column:1/-1">Sensibilidad<input type="range" id="c-viz-sensitivity" min="0.5" max="2" step="0.1"></label>
+      </div>
+      <p style="font-size:12.5px;color:#929ba8;margin-top:10px">El modo inteligente usa animaciones livianas basadas en el estado de reproducción. Audio real captura el sonido general de Windows (no solo Spotify), lo procesa localmente y no lo graba ni lo transmite. Para iniciarlo, elegí Audio real y tocá el botón de onda en el overlay. En OBS se muestra el modo inteligente.</p>
+      <div class="box" style="margin-top:10px"><button class="sec" id="eggTest">Probar sorpresa</button></div>
+      <div id="preview"></div>
+    </div>
+
+    <div class="panel">
+      <h2>3. Ponerlo en OBS</h2>
+      <p>Copiá este link y agregalo en OBS como <b>Fuente &gt; Navegador</b> (tamaño según el formato: tarjeta 500×200, compacto 400×100, barra larga 800×120; si agrandás el tamaño en los ajustes, multiplicalo; sacá el CSS personalizado que viene por defecto).</p>
+      <div class="box"><input type="text" id="url" readonly><button id="copyUrl">Copiar</button></div>
+      <p style="margin-top:12px">Este link ya incluye tu sesión de Spotify, así que OBS se conecta solo, sin hacer nada más. Tratalo como privado: no lo muestres en pantalla ni lo compartas (solo permite ver qué estás escuchando, pero es tuyo). Si se filtra, quitá el acceso de tu app en <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a> y conectá de nuevo para generar un link nuevo.</p>
+      <p style="margin-top:12px"><b>App de Windows:</b> no hace falta copiar este link. Abrí los ajustes desde el ícono de la bandeja y conectá ahí. Los botones de saltar, retroceder y pausar necesitan Spotify Premium y el permiso de control: si conectaste antes de que existiera, tocá <b>Desconectar</b> y conectá de nuevo.</p>
+      <div class="box"><button class="sec" id="logout" style="display:none">Desconectar Spotify</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="stage">
+  <div class="card" id="card" data-theme="dark" data-layout="card" data-cover="square">
+    <div class="bgart"></div>
+    <div class="cw"><div class="cover"></div></div>
+    <div class="info">
+      <div class="title-line"><div class="mq t" id="t"></div><span class="explicit-badge" id="explicit" aria-label="Contenido explícito" title="Explicit">E</span></div>
+      <div class="mq a" id="a"></div>
+      <div class="prog">
+        <div class="bar"><i id="fill"></i></div>
+        <div class="times"><span id="tc">0:00</span><span id="td">0:00</span></div>
+      </div>
+      <div class="mq nx" id="n"></div>
+    </div>
+    <svg class="sp" viewBox="0 0 24 24" aria-hidden="true"><path class="lg" fill="currentColor" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.52 17.34c-.24.36-.66.48-1.02.24-2.82-1.74-6.36-2.1-10.56-1.14-.42.12-.78-.18-.9-.54-.12-.42.18-.78.54-.9 4.56-1.02 8.52-.6 11.64 1.32.42.18.48.66.3 1.02zm1.44-3.3c-.3.42-.84.6-1.26.3-3.24-1.98-8.16-2.58-11.94-1.38-.48.12-.99-.12-1.11-.6-.12-.48.12-.99.6-1.11 4.38-1.32 9.78-.66 13.5 1.62.36.18.54.78.21 1.17zm.12-3.36C15.24 8.4 8.88 8.16 5.22 9.3c-.6.18-1.2-.18-1.38-.72-.18-.6.18-1.2.72-1.38 4.26-1.26 11.28-1.02 15.72 1.62.54.3.72 1.02.42 1.56-.3.42-1.02.6-1.56.3z"/></svg>
+    <svg class="ib" viewBox="-.5 -.5 28 10" aria-hidden="true" shape-rendering="crispEdges"><defs><linearGradient id="ibg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--ibc);stop-opacity:.95"/><stop offset="1" style="stop-color:var(--ibc);stop-opacity:.62"/></linearGradient></defs><path class="px" d="M0 0h3v3h-3zM0 6h3v3h-3zM5 0h3v9h-3zM10 0h3v9h-3zM15 0h3v3h-3zM15 6h3v3h-3zM21 0h3v9h-3zM18 3h9v3h-9z"/></svg>
+  </div>
+  <div id="viz-wrap" aria-label="Visualizador musical">
+    <canvas id="viz-canvas"></canvas>
+    <span id="viz-status" role="status"></span>
+  </div>
+  <div class="ctl" id="ctl">
+    <button id="b-prev" title="Anterior" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button id="b-play" title="Pausar / reproducir" aria-label="Pausar o reproducir"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <button id="b-next" title="Siguiente" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7L4 19z"/></svg></button>
+    <button id="b-viz-audio" title="Iniciar captura de audio real" aria-label="Iniciar captura de audio real" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 9h2v6H3zM7 5h2v14H7zM11 8h2v8h-2zM15 3h2v18h-2zM19 7h2v10h-2z"/></svg></button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const g = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const s = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const d = k => { try { localStorage.removeItem(k); } catch (e) {} };
+
+  const TOKEN = 'https://accounts.spotify.com/api/token';
+  const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
+  const PAGE_URL = location.origin + location.pathname;
+  const REDIRECT = window.nowplayingApp?.spotifyLogin ? 'http://127.0.0.1:43821/callback' : PAGE_URL;
+  // Opcional: si ponés acá el Client ID de TU app de Spotify, la gente conecta con un solo botón.
+  // (Spotify, en modo desarrollo, deja usar una app a hasta 5 usuarios que agregues a mano en el Dashboard.)
+  const SHARED_CID = 'e4308567253f49c9911df7548a5bd134';
+  const q = new URLSearchParams(location.search);
+
+  /* ---------- Configuración (por URL) ---------- */
+  const DEF = { explicit:1, theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1, auto:1, next:0, blur:0, smooth:0, trans:1, egg:1, tx:'wave', viz:0, vizMode:'smart', vizQuality:'auto', vizSensitivity:1 };
+  const cfg = { ...DEF };
+  const bool = k => { if (q.has(k)) cfg[k] = q.get(k) === '1' ? 1 : 0; };
+  if (['dark','light','glass'].includes(q.get('theme'))) cfg.theme = q.get('theme');
+  if (['card','compact','bar'].includes(q.get('layout'))) cfg.layout = q.get('layout');
+  if (['square','round'].includes(q.get('cover'))) cfg.cover = q.get('cover');
+  if (['wave','classic','fade','slide','zoom'].includes(q.get('tx'))) cfg.tx = q.get('tx');
+  if (['smart','audio'].includes(q.get('vizMode'))) cfg.vizMode = q.get('vizMode');
+  if (['auto','low','medium','high'].includes(q.get('vizQuality'))) cfg.vizQuality = q.get('vizQuality');
+  const vs = parseFloat(q.get('vizSensitivity')); if (vs >= 0.5 && vs <= 2) cfg.vizSensitivity = vs;
+  if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(q.get('accent') || '')) cfg.accent = q.get('accent');
+  const sc = parseFloat(q.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
+  ['explicit','progress','time','art','hide','logo','auto','next','blur','smooth','trans','egg','viz'].forEach(bool);
+  if (cfg.accent && !q.has('auto')) cfg.auto = 0;
+  if (q.get('cid')) s('sp_cid', q.get('cid'));
+  if (q.get('rt') && !g('sp_rt')) s('sp_rt', q.get('rt'));
+
+  let settingsAnimTimer = null;
+  function applyRuntimeSettings(raw) {
+    let params;
+    try { params = new URL(raw, PAGE_URL).searchParams; } catch (e) { return false; }
+    Object.assign(cfg, DEF);
+    if (['dark','light','glass'].includes(params.get('theme'))) cfg.theme = params.get('theme');
+    if (['card','compact','bar'].includes(params.get('layout'))) cfg.layout = params.get('layout');
+    if (['square','round'].includes(params.get('cover'))) cfg.cover = params.get('cover');
+    if (['wave','classic','fade','slide','zoom'].includes(params.get('tx'))) cfg.tx = params.get('tx');
+    if (['smart','audio'].includes(params.get('vizMode'))) cfg.vizMode = params.get('vizMode');
+    if (['auto','low','medium','high'].includes(params.get('vizQuality'))) cfg.vizQuality = params.get('vizQuality');
+    const vs = parseFloat(params.get('vizSensitivity')); if (vs >= 0.5 && vs <= 2) cfg.vizSensitivity = vs;
+    if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(params.get('accent') || '')) cfg.accent = params.get('accent');
+    const sc = parseFloat(params.get('scale')); if (sc >= 0.3 && sc <= 4) cfg.scale = sc;
+    ['explicit','progress','time','art','hide','logo','auto','next','blur','smooth','trans','egg','viz'].forEach(k => {
+      if (params.has(k)) cfg[k] = params.get(k) === '1' ? 1 : 0;
+    });
+    if (cfg.accent && !params.has('auto')) cfg.auto = 0;
+    applyCfg();
+    const card = $('#card');
+    card.classList.remove('settings-updating');
+    void card.offsetWidth;
+    card.classList.add('settings-updating');
+    clearTimeout(settingsAnimTimer);
+    settingsAnimTimer = setTimeout(() => card.classList.remove('settings-updating'), 420);
+    paint();
+    return true;
+  }
+  if (window.nowplayingApp?.onSettings) window.nowplayingApp.onSettings(applyRuntimeSettings);
+
+  function applyCfg() {
+    const c = $('#card');
+    c.dataset.theme = cfg.theme; c.dataset.layout = cfg.layout; c.dataset.cover = cfg.cover;
+    const acc = cfg.accent ? '#' + cfg.accent : (cfg.theme === 'light' ? '#1d1d1f' : '#ffffff');
+    document.documentElement.style.setProperty('--accent', acc);
+    document.documentElement.style.setProperty('--s', cfg.scale);
+    c.classList.toggle('noprog', !cfg.progress);
+    c.classList.toggle('notime', !cfg.time);
+    c.classList.toggle('noart', !cfg.art);
+    c.classList.toggle('nologo', !cfg.logo);
+    c.classList.toggle('nonext', !cfg.next);
+    c.classList.toggle('smooth', !!cfg.smooth);
+    c.classList.toggle('notrans', !cfg.trans);
+    if (!cfg.egg) c.classList.remove('illit');
+    else if (typeof cur !== 'undefined' && cur && cur.artist) c.classList.toggle('illit', isIllit(cur.artist));
+    $('#stage').dataset.theme = cfg.theme;
+    $('#stage').dataset.layout = cfg.layout;
+    $('#stage').classList.toggle('viz-on', !!cfg.viz);
+    setAccent();
+    scheduleVisualizer();
+    shownNext = null;
+    shownId = null;
+    if (cur && cur.img) bakeBg(cur.img, cfg.theme);
+  }
+
+  /* ---------- Auth (PKCE, sin secretos) ---------- */
+  const rand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, x => ('0' + x.toString(16)).slice(-2)).join(''); };
+  async function challenge(v) {
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
+    return btoa(String.fromCharCode(...new Uint8Array(h))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  const form = o => ({ method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams(o) });
+  function saveTokens(j) {
+    s('sp_at', j.access_token);
+    s('sp_exp', Date.now() + j.expires_in * 1000);
+    if (j.refresh_token) s('sp_rt', j.refresh_token);
+  }
+  function logout() { ['sp_at','sp_exp','sp_rt','sp_v'].forEach(d); }
+
+  const okCid = v => /^[0-9a-f]{32}$/i.test((v || '').trim());
+  async function login(shared) {
+    const cid = shared === true ? SHARED_CID : $('#cid').value.trim();
+    if (!cid) return setStatus('Pegá primero el Client ID.', 'err');
+    if (!okCid(cid)) return setStatus('Ese Client ID no parece correcto: son 32 letras y números, sin espacios. Copialo de nuevo desde tu app.', 'err');
+    s('sp_cid', cid);
+    const v = rand(48); s('sp_v', v);
+    const state = JSON.stringify({ s: location.search, h: location.hash });
+    const p = new URLSearchParams({
+      client_id: cid, response_type: 'code', redirect_uri: REDIRECT, scope: SCOPES,
+      code_challenge_method: 'S256', code_challenge: await challenge(v), state
+    });
+    const authUrl = 'https://accounts.spotify.com/authorize?' + p;
+    if (window.nowplayingApp?.spotifyLogin) {
+      setStatus('Abriendo tu navegador predeterminado…', 'ok');
+      const result = await window.nowplayingApp.spotifyLogin(authUrl);
+      if (!result?.ok) return setStatus(result?.error || 'No se pudo abrir el navegador.', 'err');
+      if (result.state !== state) return setStatus('La respuesta de Spotify no coincide. Volvé a intentarlo.', 'err');
+      if (result.error) return setStatus('Spotify canceló el inicio de sesión (' + result.error + ').', 'err');
+      if (!result.code) return setStatus('Spotify no devolvió un código de autorización.', 'err');
+      try {
+        const r = await fetch(TOKEN, form({
+          client_id: cid, grant_type: 'authorization_code', code: result.code,
+          redirect_uri: REDIRECT, code_verifier: v
+        }));
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error_description || j.error);
+        saveTokens(j);
+        location.reload();
+      } catch (e) {
+        setStatus('No se pudo completar la conexión: ' + (e.message || e), 'err');
+      }
+      return;
+    }
+    location.href = authUrl;
+  }
+
+  async function handleCallback() {
+    const code = q.get('code'), err = q.get('error');
+    if (!code && !err) return null;
+    let st = { s: '', h: '' };
+    try { st = JSON.parse(q.get('state')); } catch (e) {}
+    const back = location.pathname + (st.s || '') + (st.h || '');
+    if (err) { history.replaceState(null, '', back); return 'Spotify canceló el inicio de sesión (' + err + ').'; }
+    try {
+      const r = await fetch(TOKEN, form({
+        client_id: g('sp_cid'), grant_type: 'authorization_code', code,
+        redirect_uri: REDIRECT, code_verifier: g('sp_v')
+      }));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error_description || j.error);
+      saveTokens(j);
+      location.replace(back);
+      return 'redirect';
+    } catch (e) {
+      history.replaceState(null, '', back);
+      const m = String(e.message || '');
+      if (/redirect/i.test(m)) return 'La dirección (Redirect URI) no coincide con la de tu app. Volvé al paso 2, pegala exacta y guardá.';
+      if (/client/i.test(m)) return 'Spotify no reconoce ese Client ID. Volvé al paso 3 y copialo de nuevo desde tu app.';
+      return 'No se pudo conectar (' + m + '). Probá de nuevo; si sigue, repetí los pasos 2 y 3.';
+    }
+  }
+
+  async function getToken() {
+    if (g('sp_at') && Date.now() < (+g('sp_exp') || 0) - 60000) return g('sp_at');
+    if (!g('sp_rt')) return null;
+    try {
+      const r = await fetch(TOKEN, form({ grant_type:'refresh_token', refresh_token:g('sp_rt'), client_id:g('sp_cid') }));
+      if (r.ok) { saveTokens(await r.json()); return g('sp_at'); }
+      if (r.status === 400 || r.status === 401) {
+        const u = q.get('rt');
+        if (u && u !== g('sp_rt')) { s('sp_rt', u); return getToken(); }
+        logout();
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /* ---------- Render ---------- */
+  const fmt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  let cur = null, shownId = null, preview = false;
+  let autoHsl = null, shownNext = null, nextFor = null, nextAt = 0, nextText = '';
+
+  /* ---------- Visualizador musical ---------- */
+  const vizCanvas = $('#viz-canvas');
+  const vizCtx = vizCanvas.getContext('2d', { alpha: true });
+  let vizFrame = 0, vizLastDraw = 0, vizLevels = [];
+  let vizStream = null, vizAudioContext = null, vizAnalyser = null, vizFrequency = null;
+  let vizAudioActive = false, vizAudioStarting = false, vizStatusTimer = null;
+
+  function effectiveVizQuality() {
+    if (cfg.vizQuality !== 'auto') return cfg.vizQuality;
+    const cores = navigator.hardwareConcurrency || 2;
+    return cores <= 2 ? 'low' : cores <= 4 ? 'medium' : 'high';
+  }
+
+  function scheduleVisualizer() {
+    if (cfg.viz && !vizFrame) vizFrame = requestAnimationFrame(drawVisualizer);
+    else if (!cfg.viz && vizFrame) {
+      cancelAnimationFrame(vizFrame);
+      vizFrame = 0;
+      vizCtx.clearRect(0, 0, vizCanvas.width, vizCanvas.height);
+    }
+  }
+
+  function showVizStatus(message, persistent) {
+    const el = $('#viz-status');
+    if (!el) return;
+    clearTimeout(vizStatusTimer);
+    el.textContent = message || '';
+    el.classList.toggle('on', !!message);
+    if (message && !persistent) {
+      vizStatusTimer = setTimeout(() => el.classList.remove('on'), 2600);
+    }
+  }
+
+  function updateVizButton() {
+    const button = $('#b-viz-audio');
+    if (!button) return;
+    const visible = APP && !!cfg.viz && cfg.vizMode === 'audio';
+    button.style.display = visible ? 'grid' : 'none';
+    button.classList.toggle('active', vizAudioActive);
+    button.title = vizAudioActive ? 'Detener captura de audio real' : 'Iniciar captura de audio real';
+    button.setAttribute('aria-label', button.title);
+  }
+
+  async function startAudioCapture() {
+    if (vizAudioActive || vizAudioStarting) return;
+    vizAudioStarting = true;
+    let captured = null;
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('La captura de audio no está disponible en esta versión.');
+      // El clic en el botón del overlay habilita esta solicitud. La app entrega solo loopback de audio.
+      captured = await navigator.mediaDevices.getDisplayMedia({
+        audio: true,
+        video: {
+          width: { ideal: 16 },
+          height: { ideal: 16 },
+          frameRate: { ideal: 1, max: 1 }
+        }
+      });
+      const audioTracks = captured.getAudioTracks();
+      captured.getVideoTracks().forEach(track => track.stop());
+      if (!audioTracks.length) {
+        captured.getTracks().forEach(track => track.stop());
+        throw new Error('Windows no devolvió una pista de audio del sistema.');
+      }
+      vizStream = new MediaStream(audioTracks);
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      vizAudioContext = new AudioContextClass({ latencyHint: 'interactive' });
+      await vizAudioContext.resume();
+      vizAnalyser = vizAudioContext.createAnalyser();
+      vizAnalyser.fftSize = 256;
+      vizAnalyser.smoothingTimeConstant = 0.78;
+      vizAudioContext.createMediaStreamSource(vizStream).connect(vizAnalyser);
+      vizFrequency = new Uint8Array(vizAnalyser.frequencyBinCount);
+      vizAudioActive = true;
+      audioTracks.forEach(track => track.addEventListener('ended', stopAudioCapture, { once: true }));
+      updateVizButton();
+      showVizStatus('AUDIO DE WINDOWS ACTIVO', true);
+    } catch (error) {
+      if (captured) captured.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+      if (vizStream) vizStream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+      if (vizAudioContext && vizAudioContext.state !== 'closed') vizAudioContext.close().catch(() => {});
+      vizStream = null; vizAudioContext = null; vizAnalyser = null; vizFrequency = null;
+      vizAudioActive = false;
+      updateVizButton();
+      showVizStatus('No se pudo capturar audio; usando modo inteligente');
+      console.warn('[Visualizer] Captura de audio no disponible:', error);
+    } finally {
+      vizAudioStarting = false;
+    }
+  }
+
+  function stopAudioCapture() {
+    const stream = vizStream;
+    const context = vizAudioContext;
+    vizStream = null; vizAudioContext = null; vizAnalyser = null; vizFrequency = null;
+    vizAudioActive = false;
+    if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+    if (context && context.state !== 'closed') context.close().catch(() => {});
+    updateVizButton();
+    showVizStatus('Captura de audio detenida');
+  }
+
+  function trackSeed(value) {
+    let hash = 2166136261;
+    for (const ch of String(value || 'nowplaying')) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+    return (hash >>> 0) / 4294967295 * Math.PI * 2;
+  }
+
+  function drawVisualizer(now) {
+    vizFrame = 0;
+    if (!cfg.viz) return;
+    if (document.hidden) { vizFrame = requestAnimationFrame(drawVisualizer); return; }
+
+    const quality = effectiveVizQuality();
+    const fps = quality === 'low' ? 15 : quality === 'medium' ? 24 : 30;
+    if (now - vizLastDraw < 1000 / fps) {
+      vizFrame = requestAnimationFrame(drawVisualizer);
+      return;
+    }
+    vizLastDraw = now;
+
+    const rect = vizCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      vizFrame = requestAnimationFrame(drawVisualizer);
+      return;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const pixelWidth = Math.max(1, Math.round(rect.width * dpr));
+    const pixelHeight = Math.max(1, Math.round(rect.height * dpr));
+    if (vizCanvas.width !== pixelWidth || vizCanvas.height !== pixelHeight) {
+      vizCanvas.width = pixelWidth;
+      vizCanvas.height = pixelHeight;
+    }
+    vizCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    vizCtx.clearRect(0, 0, rect.width, rect.height);
+
+    const count = quality === 'low' ? 18 : quality === 'medium' ? 30 : 44;
+    if (vizLevels.length !== count) vizLevels = Array(count).fill(0);
+    const gap = quality === 'low' ? 3 : 2;
+    const barWidth = Math.max(2, (rect.width - gap * (count - 1)) / count);
+    const color = getComputedStyle($('#card')).getPropertyValue('--accent').trim() || '#1ed760';
+    const phase = now / 1000;
+    const seed = trackSeed(cur && cur.id);
+    const playing = preview || !!(cur && cur.playing);
+
+    if (vizAudioActive && vizAnalyser && vizFrequency) vizAnalyser.getByteFrequencyData(vizFrequency);
+
+    vizCtx.fillStyle = color;
+    for (let i = 0; i < count; i++) {
+      let target;
+      if (vizAudioActive && vizFrequency) {
+        const from = Math.floor(i / count * vizFrequency.length);
+        const to = Math.max(from + 1, Math.floor((i + 1) / count * vizFrequency.length));
+        let sum = 0;
+        for (let j = from; j < to; j++) sum += vizFrequency[j];
+        target = (sum / (to - from)) / 255;
+      } else {
+        const x = i / Math.max(1, count - 1);
+        const bass = Math.exp(-x * 3.1) * 0.34;
+        const waveA = (Math.sin(phase * 2.1 + i * 0.39 + seed) + 1) * 0.17;
+        const waveB = (Math.sin(phase * 1.17 - i * 0.21 + seed * 0.63) + 1) * 0.12;
+        const pulse = (Math.sin(phase * 3.05 + seed) + 1) * 0.10;
+        target = playing ? bass + waveA + waveB + pulse + 0.08 : 0.10 + bass * 0.3;
+      }
+      target = Math.max(0.035, Math.min(1, target * cfg.vizSensitivity));
+      const previous = vizLevels[i] || 0;
+      vizLevels[i] = previous + (target - previous) * (target > previous ? 0.34 : 0.13);
+      const height = Math.max(2, vizLevels[i] * (rect.height - 8));
+      const x = i * (barWidth + gap);
+      vizCtx.globalAlpha = 0.72 + vizLevels[i] * 0.28;
+      vizCtx.fillRect(x, (rect.height - height) / 2, barWidth, height);
+    }
+    vizCtx.globalAlpha = 1;
+    vizFrame = requestAnimationFrame(drawVisualizer);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && vizAudioActive) stopAudioCapture();
+  });
+  window.addEventListener('beforeunload', stopAudioCapture);
+
+  /* ---------- Color según la portada ---------- */
+  function rgb2hsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    let h = 0, s = 0;
+    if (mx !== mn) {
+      const dd = mx - mn;
+      s = l > .5 ? dd / (2 - mx - mn) : dd / (mx + mn);
+      h = mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4;
+      h *= 60;
+    }
+    return { h, s, l };
+  }
+  function hslHex(h, s, l) {
+    const a = s * Math.min(l, 1 - l);
+    const f = n => {
+      const k = (n + h / 30) % 12;
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+    };
+    return '#' + f(0) + f(8) + f(4);
+  }
+/* @cover-color:start */
+  // Elige el color más representativo de una portada a partir de píxeles RGBA (función pura, sin DOM).
+  // 1) Cada píxel se clasifica: cromático (tiene tono) o neutro (negro / gris / blanco).
+  // 2) Los cromáticos se acumulan en un histograma de 36 tonos (10° c/u). Se busca la "familia" de tono
+  //    con más peso en una ventana de ±35°: azul + violeta suman juntos, y un detalle amarillo chico no gana.
+  // 3) Los neutros compiten como tres grupos propios (oscuro / medio / claro): no se ignoran.
+  // 4) El color final es el promedio RGB ponderado del grupo ganador (no de un bin suelto).
+  function pickCoverColor(px) {
+    const HB = 36, WIN = 3, DARK_FLOOR = .22;
+    const hw = new Float64Array(HB), hr = new Float64Array(HB), hg = new Float64Array(HB), hbl = new Float64Array(HB);
+    const nw = [0, 0, 0], nr = [0, 0, 0], ng = [0, 0, 0], nb = [0, 0, 0];
+    let counted = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 200) continue;
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, chroma = d / 255;
+      const luma = .2126 * r + .7152 * g + .0722 * b;
+      // Peso por oscuridad según el canal más alto (no el luma): un azul o violeta saturado
+      // tiene luma bajo pero NO es oscuro, y no debe pesar como un negro.
+      // Los negros cuentan, pero pesan poco; blancos y grises pesan normal.
+      const dw = mx < 24 ? DARK_FLOOR : DARK_FLOOR + (1 - DARK_FLOOR) * Math.min(1, (mx - 24) / 96);
+      counted++;
+      if (chroma >= .14) {
+        let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        h *= 60; if (h < 0) h += 360;
+        const bin = Math.floor(h / 10) % HB;
+        // Un color vivo representa más a la portada que uno apagado del mismo tamaño.
+        const w = dw * (.75 + .75 * Math.min(1, chroma / .5));
+        hw[bin] += w; hr[bin] += w * r; hg[bin] += w * g; hbl[bin] += w * b;
+      } else {
+        const k = luma < 64 ? 0 : luma > 190 ? 2 : 1;
+        nw[k] += dw; nr[k] += dw * r; ng[k] += dw * g; nb[k] += dw * b;
+      }
+    }
+    if (!counted) return null;
+    // Centro de la familia: suavizado triangular para que gane el centro real y no un borde de ventana.
+    let center = 0, bestSmooth = -1;
+    for (let c = 0; c < HB; c++) {
+      let s = 0;
+      for (let k = -WIN; k <= WIN; k++) s += hw[(c + k + HB) % HB] * (WIN + 1 - Math.abs(k));
+      if (s > bestSmooth) { bestSmooth = s; center = c; }
+    }
+    let famW = 0, fr = 0, fg = 0, fb = 0;
+    for (let k = -WIN; k <= WIN; k++) {
+      const j = (center + k + HB) % HB;
+      famW += hw[j]; fr += hr[j]; fg += hg[j]; fb += hbl[j];
+    }
+    let kind = 'tono', w = famW, r = fr, g = fg, b = fb;
+    const names = ['oscuro', 'gris', 'claro'];
+    for (let k = 0; k < 3; k++) {
+      if (nw[k] > w) { kind = names[k]; w = nw[k]; r = nr[k]; g = ng[k]; b = nb[k]; }
+    }
+    if (!(w > 0)) return null;
+    return { r: Math.round(r / w), g: Math.round(g / w), b: Math.round(b / w), kind };
+  }
+  // Cuantización RGB de 5 bits por canal sobre la miniatura 32x32: hasta tres colores distintos.
+  function pickCoverPalette(px) {
+    const buckets = new Map();
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 200) continue;
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      let item = buckets.get(key);
+      if (!item) { item = { count: 0, r: 0, g: 0, b: 0, saturation: 0 }; buckets.set(key, item); }
+      item.count++; item.r += r; item.g += g; item.b += b;
+      item.saturation += (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    }
+    const candidates = Array.from(buckets.values()).map(item => {
+      const r = item.r / item.count, g = item.g / item.count, b = item.b / item.count;
+      return { r, g, b, score: item.count * (0.78 + (item.saturation / item.count) * 0.45) };
+    }).sort((a, b) => b.score - a.score);
+    const chosen = [], strongest = candidates[0]?.score || 0;
+    for (const candidate of candidates) {
+      if (candidate.score < strongest * 0.055) break;
+      const distinct = chosen.every(c => {
+        const dr = c.r - candidate.r, dg = c.g - candidate.g, db = c.b - candidate.b;
+        return Math.sqrt(dr * dr + dg * dg + db * db) >= 66;
+      });
+      if (distinct) chosen.push(candidate);
+      if (chosen.length === 3) break;
+    }
+    return chosen.map(c => '#' + [c.r, c.g, c.b].map(v => Math.round(v).toString(16).padStart(2, '0')).join(''));
+  }
+/* @cover-color:end */
+  const coverColorCache = new Map();
+  function dominant(url) {
+    const neutral = { r: 128, g: 128, b: 128, h: 0, s: 0, l: .502, kind: 'gris', palette: ['#808080'] };
+    if (!url) return Promise.resolve(neutral);
+    if (coverColorCache.has(url)) return coverColorCache.get(url);
+    const job = new Promise(res => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onerror = () => res(neutral);
+      im.onload = () => {
+        try {
+          // 32x32: análisis liviano y reutilizable entre precarga y cambio de canción.
+          const N = 32, c = document.createElement('canvas');
+          c.width = c.height = N;
+          const x = c.getContext('2d', { willReadFrequently: true });
+          if (!x) return res(neutral);
+          x.imageSmoothingEnabled = true;
+          x.imageSmoothingQuality = 'high';
+          x.drawImage(im, 0, 0, N, N);
+          const pixels = x.getImageData(0, 0, N, N).data;
+          const picked = pickCoverColor(pixels);
+          if (!picked) return res(neutral);
+          const palette = pickCoverPalette(pixels);
+          res({ r: picked.r, g: picked.g, b: picked.b, ...rgb2hsl(picked.r, picked.g, picked.b), kind: picked.kind, palette: palette.length ? palette : [rgbHex(picked)] });
+        } catch (e) { res(neutral); }
+      };
+      im.src = url;
+    });
+    coverColorCache.set(url, job);
+    // Caché acotada para no acumular portadas indefinidamente.
+    if (coverColorCache.size > 12) coverColorCache.delete(coverColorCache.keys().next().value);
+    return job;
+  }
+  function rgbHex(color) {
+    return '#' + [color.r, color.g, color.b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  }
+  function setAccent() {
+    const c = $('#card');
+    if (cfg.auto && autoHsl) {
+      const s = autoHsl.s;
+      const l = cfg.theme === 'light' ? Math.min(autoHsl.l, .42) : Math.max(autoHsl.l, .66);
+      c.style.setProperty('--accent', hslHex(autoHsl.h, s, l));
+    } else c.style.removeProperty('--accent');
+  }
+  let autoFor = null, autoRequestId = 0;
+  let rgbLastHex = null, rgbLastPaletteKey = null, rgbPoliceTimer = null, rgbTrackKey = null, rgbPoliceBlue = false;
+  const isPoliceTrack = t => !!t && /^you['’]?\s*re\s+under\s+arrest/i.test(String(t.title || '').trim());
+  let rgbPendingHex = null;
+  function colorDiagnostic(stage, data = {}) {
+    if (!APP || !api || !api.colorDiagnostic) return;
+    api.colorDiagnostic({ stage, at: new Date().toISOString(), track: cur ? String(cur.title || '').slice(0, 100) : '', ...data }).catch(() => {});
+  }
+  async function sendRgb(hex) {
+    if (!APP || !api || !api.rgbSetColor || !hex || hex === rgbLastHex) return null;
+    if (rgbPendingHex === hex) return null;
+    rgbPendingHex = hex;
+    colorDiagnostic('rgb-send', { hex });
+    try {
+      let result = null;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          result = await api.rgbSetColor(hex);
+          if (result && result.superseded) {
+            colorDiagnostic('rgb-superseded', { hex, attempt });
+            return result;
+          }
+          if (result && result.ok) {
+            rgbLastHex = hex;
+            rgbLastPaletteKey = null;
+            colorDiagnostic('rgb-ok', { hex, attempt, device: result.device || '' });
+            return result;
+          }
+          colorDiagnostic('rgb-rejected', { hex, attempt, error: result && result.error || 'Respuesta sin ok' });
+        } catch (error) {
+          colorDiagnostic('rgb-error', { hex, attempt, error: String(error && error.message || error) });
+        }
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 450 * attempt));
+      }
+      return result;
+    } finally {
+      if (rgbPendingHex === hex) rgbPendingHex = null;
+    }
+  }
+  async function sendRgbPalette(colors, requestId = autoRequestId) {
+    if (!APP || !api || !api.rgbSetPalette || !Array.isArray(colors) || !colors.length) return null;
+    const palette = colors.slice(0, 3).map(c => String(c).toUpperCase());
+    const key = palette.join('|');
+    if (key === rgbLastPaletteKey) return null;
+    const mainRequestId = Date.now() * 1000 + requestId;
+    colorDiagnostic('rgb-palette-send', { colors: palette, requestId: mainRequestId });
+    let result = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (requestId !== autoRequestId) return { ok: true, superseded: true };
+      try {
+        result = await api.rgbSetPalette(palette, mainRequestId);
+        if (requestId !== autoRequestId) return { ok: true, superseded: true };
+        if (result && result.superseded) return result;
+        if (result && result.ok) {
+          rgbLastPaletteKey = key; rgbLastHex = null;
+          colorDiagnostic('rgb-palette-ok', { colors: palette, assignments: result.assignments || [], attempt });
+          return result;
+        }
+        colorDiagnostic('rgb-palette-rejected', { colors: palette, error: result && result.error || 'Respuesta sin ok', attempt });
+      } catch (error) {
+        colorDiagnostic('rgb-palette-error', { colors: palette, error: String(error && error.message || error), attempt });
+      }
+      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 450 * attempt));
+    }
+    return result;
+  }
+  function stopPoliceEffect() {
+    if (rgbPoliceTimer) clearInterval(rgbPoliceTimer);
+    rgbPoliceTimer = null;
+    rgbTrackKey = null;
+  }
+  function syncRgbTrack() {
+    if (!APP) return;
+    if (!cur) { stopPoliceEffect(); return; }
+    const special = isPoliceTrack(cur);
+    const key = String(cur.id) + '|' + String(!!cur.playing) + '|' + String(special);
+    if (key === rgbTrackKey) return;
+    stopPoliceEffect();
+    rgbTrackKey = key;
+    if (special && cur.playing) {
+      rgbPoliceBlue = false;
+      // Encadenar cada cambio a la escritura anterior evita acumular una cola
+      // de colores cuando Windows/Electron están ocupados (especialmente en Celeron).
+      const policeTick = () => {
+        if (rgbTrackKey !== key || !cur || !cur.playing || !isPoliceTrack(cur)) return;
+        rgbPoliceBlue = !rgbPoliceBlue;
+        sendRgb(rgbPoliceBlue ? '#176BFF' : '#F01830').finally(() => {
+          if (rgbTrackKey === key && cur && cur.playing && isPoliceTrack(cur)) {
+            rgbPoliceTimer = setTimeout(policeTick, 550);
+          }
+        });
+      };
+      sendRgb('#F01830').finally(() => {
+        if (rgbTrackKey === key && cur && cur.playing && isPoliceTrack(cur)) {
+          rgbPoliceTimer = setTimeout(policeTick, 550);
+        }
+      });
+    } else if (special) {
+      sendRgb('#F01830');
+    } else if (autoHsl) {
+      sendRgbPalette(autoHsl.palette || [rgbHex(autoHsl)]);
+    }
+  }
+  // Windows puede tardar o rechazar una escritura (PowerShell lento en equipos modestos).
+  // Reintentamos igual que con el mouse, pero abandonamos si ya cambió la canción.
+  async function sendWindowsAccent(hex, requestId) {
+    if (!APP || !api || !api.windowsAccent || !hex) return null;
+    // Secuencia monotónica también entre recargas del overlay; el proceso principal sigue vivo.
+    const mainRequestId = Date.now() * 1000 + requestId;
+    let result = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (requestId !== autoRequestId) { colorDiagnostic('accent-stale', { hex, attempt }); return null; }
+      try {
+        result = await api.windowsAccent(hex, mainRequestId);
+        // La respuesta también puede llegar tarde: nunca dar por bueno un color de una canción anterior.
+        if (requestId !== autoRequestId) { colorDiagnostic('accent-stale-after-response', { hex, attempt }); return null; }
+        if (result && result.ok) {
+          colorDiagnostic(result.superseded ? 'accent-superseded' : 'accent-ok', { hex, attempt, skipped: !!result.skipped });
+          return result;
+        }
+        colorDiagnostic('accent-rejected', { hex, attempt, error: result && result.error || 'Respuesta sin ok' });
+      } catch (error) {
+        colorDiagnostic('accent-error', { hex, attempt, error: String(error && error.message || error) });
+      }
+      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 600 * attempt));
+    }
+    return result;
+  }
+  function updateAuto(url, trackId) {
+    const requestId = ++autoRequestId;
+    autoFor = url;
+    autoHsl = null;
+    // Invalida el color anterior al cambiar de portada: nunca enviar el tono de la canción previa.
+    rgbLastHex = null;
+    rgbLastPaletteKey = null;
+    dominant(url).then(color => {
+      if (requestId !== autoRequestId || autoFor !== url || !cur || String(cur.id) !== String(trackId)) return;
+      autoHsl = color;
+      setAccent();
+      const hex = rgbHex(color);
+      const palette = Array.isArray(color.palette) && color.palette.length ? color.palette.slice(0, 3) : [hex];
+      colorDiagnostic('color-extracted', { hex, palette, kind: color.kind || '', r: color.r, g: color.g, b: color.b, h: color.h, s: color.s, l: color.l, image: String(url || '').slice(0, 180) });
+      if (APP && !isPoliceTrack(cur)) sendRgbPalette(palette, requestId);
+      // El mismo hex que recibe el mouse. Sin comparación contra el color anterior: cada canción
+      // vuelve a aplicar su color (una escritura de registro es barata y evita quedar con uno viejo).
+      sendWindowsAccent(hex, requestId);
+    });
+  }
+
+  /* ---------- Transición entre canciones ---------- */
+  let swapTimer = null, lastId = null;
+  /* El desenfoque se calcula UNA vez por canción en un canvas chico y se muestra como imagen fija.
+     Se ve igual que el blur en vivo, pero no obliga a recomponer la ventana transparente en cada cuadro. */
+  let bakeFor = null;
+  function bakeBg(url, theme) {
+    const bg = $('#card').querySelector('.bgart');
+    bakeFor = url;
+    if (!url) { bg.style.backgroundImage = 'none'; return; }
+    if (cfg.blur) { bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; return; }
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    const fallback = () => { if (bakeFor !== url) return; bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; };
+    im.onerror = fallback;
+    im.onload = () => {
+      if (bakeFor !== url) return;
+      try {
+        const W = 120, H = 70, c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        const x = c.getContext('2d');
+        const glass = theme === 'glass';
+        x.filter = 'blur(' + (glass ? 5.2 : 5.8) + 'px) saturate(' + (glass ? 2.3 : 1.8) + ')' + (glass ? ' brightness(1.08)' : '');
+        // recorte tipo "cover", con margen extra para que el borde no se aclare por el blur
+        const k = Math.max(W / im.width, H / im.height) * 1.25, w = im.width * k, h = im.height * k;
+        x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+        const data = c.toDataURL('image/jpeg', 0.9);
+        bg.classList.remove('live');
+        bg.style.backgroundImage = 'url("' + data + '")';
+      } catch (e) { fallback(); }
+    };
+    im.src = url;
+  }
+  const isIllit = a => /\billit\b|아이일릿/i.test(a || '');
+  function burst() {
+    const card = $('#card'), cw = card.querySelector('.cw'), cover = cw.querySelector('.cover');
+    const light = card.dataset.theme === 'light';
+    const sym = ['✦', '✧', '✦', '·'];
+    for (let i = 0; i < 12; i++) {
+      const e = document.createElement('span'), ang = (i / 12) * Math.PI * 2 + Math.random() * .5, d = 46 + Math.random() * 34;
+      e.className = 'eg'; e.textContent = sym[i % sym.length];
+      e.style.setProperty('--c', 'var(--ibc)');
+      e.style.setProperty('--dx', Math.cos(ang) * d + 'px');
+      e.style.setProperty('--dy', Math.sin(ang) * d + 'px');
+      e.style.setProperty('--r', (Math.random() * 90 - 45) + 'deg');
+      e.style.setProperty('--w', (Math.random() * .12) + 's');
+      cw.appendChild(e);
+      setTimeout(() => e.remove(), 1400);
+    }
+    // disolución en píxeles sobre la portada (guiño al logo)
+    const g = document.createElement('div');
+    g.className = 'pxl';
+    g.style.borderRadius = getComputedStyle(cover).borderRadius;
+    for (let i = 0; i < 36; i++) {
+      const c = document.createElement('i');
+      c.style.setProperty('--c', 'var(--ibc)');
+      c.style.setProperty('--w', (Math.random() * .45) + 's');
+      g.appendChild(c);
+    }
+    cw.appendChild(g);
+    setTimeout(() => g.remove(), 1500);
+    card.classList.remove('hello'); void card.offsetWidth; card.classList.add('hello');
+  }
+  function eggCheck(t, animate) {
+    const c = $('#card'), on = !!cfg.egg && isIllit(t.artist);
+    const was = c.classList.contains('illit');
+    c.classList.toggle('illit', on);
+    if (on && !was && animate !== false && cfg.trans) burst();
+    return on;
+  }
+  window.__egg = () => { $('#card').classList.add('illit'); burst(); };
+  { let n = 0, tm = null;
+    $('#card').querySelector('.cw').addEventListener('click', () => {
+      if (!cfg.egg) return;
+      n++; clearTimeout(tm); tm = setTimeout(() => n = 0, 2500);
+      if (n >= 5) { n = 0; window.__egg(); }
+    });
+  }
+  function setArt(t) {
+    const card = $('#card'), img = t.img ? 'url("' + t.img + '")' : 'none';
+    card.querySelector('.cover').style.backgroundImage = img;
+    bakeBg(t.img, card.dataset.theme);
+    updateAuto(t.img, t.id);
+    eggCheck(t, false);
+  }
+  function setText(t, wave) { fit($('#t'), t.title, wave); fit($('#a'), t.artist, wave); syncExplicit(t); }
+  function syncExplicit(t) { const badge = $('#explicit'); if (badge) { const on = !!cfg.explicit && !!t && t.explicit === true; badge.classList.toggle('on', on); } }
+  function ghost(el, cls, after) {
+    const g = el.cloneNode(true);
+    g.classList.add(cls);
+    if (after) el.parentNode.insertBefore(g, el.nextSibling); else el.parentNode.appendChild(g);
+    setTimeout(() => g.remove(), 1100);
+  }
+  // transición "ola": las letras y lo del medio se levantan de derecha a izquierda, y las nuevas suben igual
+  function waveTrack(t, info) {
+    info.classList.remove('out', 'anim');
+    for (const id of ['#t', '#a']) {
+      const el = $(id), sp = el.firstChild;
+      if (!sp) continue;
+      if (el.classList.contains('run')) { el.style.setProperty('--wd', '0ms'); el.classList.add('wout-blk'); }
+      else { splitChars(sp, sp.textContent); el.classList.add('wout'); }
+    }
+    [['.prog', '80ms'], ['.nx', '140ms']].forEach(([sel, d]) => {
+      const el = info.querySelector(sel);
+      if (el) { el.style.setProperty('--wd', d); el.classList.remove('win-blk'); el.classList.add('wout-blk'); }
+    });
+    swapTimer = setTimeout(() => {
+      setText(t, true);
+      const fill = $('#fill');
+      fill.style.width = '0%'; lastW = '';
+      [['.prog', '60ms'], ['.nx', '120ms']].forEach(([sel, d]) => {
+        const el = info.querySelector(sel);
+        if (el) { el.classList.remove('wout-blk'); el.style.setProperty('--wd', d); void el.offsetWidth; el.classList.add('win-blk'); }
+      });
+    }, 480);
+  }
+  window.__tr = (t) => changeTrack(t, true);
+  function changeTrack(t, animate) {
+    clearTimeout(swapTimer);
+    const card = $('#card'), info = card.querySelector('.info'), cw = card.querySelector('.cw');
+    if (!animate || !cfg.trans) { setArt(t); setText(t); return; }
+    // la portada y el fondo viejos se desvanecen encima de los nuevos
+    if (cfg.egg && cfg.trans && isIllit(t.artist)) setTimeout(burst, 120);
+    ghost(card.querySelector('.cover'), 'gcover', false);
+    ghost(card.querySelector('.bgart'), 'gbg', true);
+    setArt(t);
+    cw.classList.remove('cin'); void cw.offsetWidth; cw.classList.add('cin');
+    if (cfg.tx === 'wave') { waveTrack(t, info); return; }
+    if (['fade','slide','zoom'].includes(cfg.tx)) {
+      const tx = cfg.tx;
+      info.classList.remove('anim','out','tx-out-fade','tx-in-fade','tx-out-slide','tx-in-slide','tx-out-zoom','tx-in-zoom');
+      info.classList.add('tx-out-' + tx);
+      swapTimer = setTimeout(() => {
+        setText(t);
+        const fill = $('#fill');
+        fill.style.width = '0%'; lastW = '';
+        info.classList.remove('tx-out-' + tx); void info.offsetWidth;
+        info.classList.add('tx-in-' + tx);
+        setTimeout(() => info.classList.remove('tx-in-' + tx), 720);
+      }, 210);
+      return;
+    }
+    // clásica: los textos viejos salen y los nuevos entran escalonados
+    info.classList.remove('anim');
+    info.classList.add('out');
+    swapTimer = setTimeout(() => {
+      setText(t);
+      const fill = $('#fill');
+      fill.style.width = '0%'; lastW = '';
+      info.classList.remove('out'); void info.offsetWidth; info.classList.add('anim');
+    }, 100);
+  }
+
+  /* ---------- Próxima canción ---------- */
+  async function loadNext(t) {
+    if (!cfg.next || !cur) return;
+    if (cur.id === nextFor && Date.now() - nextAt < 20000) return;
+    if (cur.id !== nextFor) nextText = '';
+    nextFor = cur.id; nextAt = Date.now();
+    try {
+      const r = await fetch('https://api.spotify.com/v1/me/player/queue', { headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok) { nextText = ''; return; }
+      const j = await r.json(), n = j.queue && j.queue[0];
+      nextText = n ? n.name + (n.artists && n.artists.length ? ' – ' + n.artists.map(a => a.name).join(', ') : (n.show ? ' – ' + n.show.name : '')) : '';
+      // Precargar la portada y calcular su color mientras sigue sonando la canción actual.
+      const nextImages = (n && (n.album?.images || n.images)) || [];
+      const nextCover = (nextImages[1] || nextImages[0] || {}).url || '';
+      if (nextCover) dominant(nextCover).then(color => colorDiagnostic('next-color-preloaded', { hex: rgbHex(color), image: String(nextCover).slice(0, 160) }));
+    } catch (e) { nextText = ''; }
+  }
+
+  // parte el texto en letras; cada una tiene un retraso que crece de derecha a izquierda
+  function splitChars(sp, text) {
+    const chars = Array.from(text), n = chars.length;
+    sp.textContent = '';
+    chars.forEach((c, i) => {
+      const e = document.createElement('span');
+      e.className = 'ch'; e.textContent = c;      e.style.setProperty('--d', Math.min((n - 1 - i) * 12, 240) + 'ms');
+      sp.appendChild(e);
+    });
+  }
+  function fit(el, text, wave) {
+    el.classList.remove('run', 'wout', 'win');
+    el.classList.remove('win-blk', 'wout-blk');
+    el.style.animationTimingFunction = '';
+    el.innerHTML = '<span></span>';
+    const sp = el.firstChild; sp.textContent = text;
+    if (wave) el.style.visibility = 'hidden';
+    requestAnimationFrame(() => {
+      if (el.firstChild !== sp) return;
+      el.style.visibility = '';
+      const w = sp.scrollWidth;
+      if (w - el.clientWidth > 2) {
+        const gap = 56, dist = w + gap;
+        const a = document.createElement('span'), g = document.createElement('span'), b = document.createElement('span');
+        a.textContent = text; g.className = 'g'; b.textContent = text;
+        sp.textContent = '';
+        sp.append(a, g, b);
+        el.style.setProperty('--d', -dist + 'px');
+        const dur = dist / 40 + 2.5;
+        el.style.setProperty('--dur', dur + 's');
+        // a ~20 pasos por segundo (2 px por paso): a esta velocidad no se nota y se dibujan menos cuadros que a 60
+        if (!cfg.smooth) el.firstChild.style.animationTimingFunction = 'steps(' + Math.max(1, Math.round(dur * 0.86 * 20)) + ')';
+        el.classList.add('run');
+        if (wave) { el.style.setProperty('--wd', '0ms'); el.classList.add('win-blk'); }
+      } else if (wave && text) {
+        splitChars(sp, text);
+        el.classList.add('win');
+        setTimeout(() => { if (el.firstChild === sp) { el.classList.remove('win'); sp.textContent = text; } }, 900);
+      }
+    });
+  }
+
+  function paint() {
+    const card = $('#card');
+    const visible = preview || (!!cur && (cur.playing || !cfg.hide));
+    card.classList.toggle('show', visible);
+    if (APP) {
+      const b = $('#b-play'), p = !!(cur && cur.playing);
+      if (b.dataset.p !== String(p)) { b.dataset.p = String(p); b.innerHTML = p ? PAUSE : PLAY; }
+    }
+    if (!cur) { syncExplicit(null); syncRgbTrack(); return; }
+    syncExplicit(cur);
+    card.classList.toggle('playing', cur.playing);
+    // Primero actualizar portada/análisis de color; después sincronizar el estado RGB.
+    // Así syncRgbTrack nunca puede aplicar el color cacheado de la canción anterior.
+    if (cur.id !== shownId) {
+      shownId = cur.id;
+      changeTrack(cur, lastId !== null && lastId !== cur.id);
+      lastId = cur.id;
+    }
+    syncRgbTrack();
+    if (isPoliceTrack(cur) && !cur.playing && !rgbLastHex) sendRgb('#F01830');
+    const want = (cfg.next && cur.id === nextFor) ? nextText : '';
+    if (want !== shownNext) {
+      shownNext = want;
+      const nx = $('#n');
+      nx.classList.toggle('on', !!want);
+      if (want) fit(nx, want); else nx.innerHTML = '';
+    }
+  }
+
+  let lastW = '', lastTc = '', lastTd = '';
+  function tickBar() {
+    if (!cur) return;
+    let p = cur.prog + (cur.playing ? Date.now() - cur.t : 0);
+    p = cur.demo ? p % cur.dur : Math.min(p, cur.dur);
+    const w = (cur.dur ? p / cur.dur * 100 : 0).toFixed(1) + '%', tc = fmt(p), td = fmt(cur.dur);
+    if (w !== lastW) { lastW = w; $('#fill').style.width = w; }
+    if (tc !== lastTc) { lastTc = tc; $('#tc').textContent = tc; }
+    if (td !== lastTd) { lastTd = td; $('#td').textContent = td; }
+  }
+
+  function setTrack(j) {
+    const it = j && j.item;
+    if (!it) { cur = null; try { localStorage.removeItem(LIVE_KEY); } catch(e) {} liveTrackSignature=''; return; }
+    const ep = it.type === 'episode';
+    const imgs = (ep ? it.images : (it.album && it.album.images)) || [];
+    cur = {
+      id: it.id || it.name, title: it.name,
+      artist: ep ? (it.show ? it.show.name : '') : it.artists.map(a => a.name).join(', '),
+      img: (imgs[1] || imgs[0] || {}).url || '',
+      dur: it.duration_ms, prog: j.progress_ms || 0, playing: !!j.is_playing, explicit: !ep && it.explicit === true, t: Date.now()
+    };
+    try {
+      const live = { id:String(cur.id), title:cur.title, artist:cur.artist, image:cur.img, playing:cur.playing, updatedAt:Date.now() };
+      const signature = [live.id,live.title,live.artist,live.image,live.playing].join('|');
+      if (signature !== liveTrackSignature || Date.now()-liveTrackWriteAt >= 2500) {
+        localStorage.setItem(LIVE_KEY, JSON.stringify(live));
+        liveTrackSignature=signature; liveTrackWriteAt=Date.now();
+      }
+    } catch(e) {}
+  }
+
+  /* ---------- NowPlaying XP: registro local de escucha ---------- */
+  const LIVE_KEY = 'np_live_track_v1';
+  let liveTrackSignature = '';
+  let liveTrackWriteAt = 0;
+  const XP_KEY = 'np_xp_v1';
+  let xpData = (() => { try { return JSON.parse(localStorage.getItem(XP_KEY)) || {}; } catch (e) { return {}; } })();
+  xpData.version = 1; xpData.totalMs = Number(xpData.totalMs) || 0; xpData.totalPlays = Number(xpData.totalPlays) || 0; xpData.xp = Number(xpData.xp) || 0;
+  xpData.tracks = xpData.tracks || {}; xpData.days = xpData.days || {}; xpData.plays = Array.isArray(xpData.plays) ? xpData.plays : [];
+  let xpLast = null, xpLastSave = 0;
+  function xpSave() { if (Date.now() - xpLastSave < 15000) return; xpData.updatedAt = new Date().toISOString(); try { localStorage.setItem(XP_KEY, JSON.stringify(xpData)); xpLastSave = Date.now(); } catch (e) {} }
+  function recordXP(playback) {
+    const item = playback && playback.item;
+    if (!item) { xpLast = null; xpSave(); return; }
+    const id = String(item.id || item.name || ''), progress = Number(playback.progress_ms) || 0, playing = !!playback.is_playing;
+    const title = item.name || 'Sin título', artist = item.type === 'episode' ? (item.show?.name || 'Podcast') : (item.artists || []).map(a => a.name).join(', ');
+    const images = (item.album && item.album.images) || item.images || [], image = (images[1] || images[0] || {}).url || '', day = new Date().toLocaleDateString('en-CA');
+    if (xpLast && xpLast.id === id && playing && xpLast.playing) {
+      const delta = progress - xpLast.progress;
+      if (delta > 0 && delta <= 10000) {
+        xpData.totalMs += delta; xpData.days[day] = (xpData.days[day] || 0) + delta;
+        const track = xpData.tracks[id] || (xpData.tracks[id] = { id, title, artist, image, ms: 0, plays: 0 });
+        track.ms += delta; track.title = title; track.artist = artist; track.image = image;
+        xpLast.event.ms += delta;
+        if (!xpLast.event.counted && xpLast.event.ms >= 30000) { xpLast.event.counted = true; xpData.totalPlays++; track.plays++; xpData.xp += 10; }
+        xpLast.xpRemainder += delta; while (xpLast.xpRemainder >= 60000) { xpData.xp++; xpLast.xpRemainder -= 60000; }
+      }
+    }
+    if (!xpLast || xpLast.id !== id) {
+      const event = { id, title, artist, image, ms: 0, day, at: Date.now(), counted: false };
+      xpData.plays.unshift(event); xpData.plays = xpData.plays.slice(0, 300);
+      if (!xpData.tracks[id]) xpData.xp += 5;
+      xpLast = { id, progress, playing, event, xpRemainder: 0 };
+    } else { xpLast.progress = progress; xpLast.playing = playing; }
+    xpSave();
+  }
+  /* ---------- Spotify polling ---------- */
+  const BASE = 1500;
+  let delay = BASE, pollTimer = null, polling = false, asked = false;
+  async function poll() {
+    polling = true;
+    try {
+      const t = await getToken();
+      if (!t) {
+        cur = null; polling = false; paint();
+        if (APP && !asked && !g('sp_rt')) { asked = true; api.needLink(''); }
+        pollTimer = setTimeout(poll, 5000);
+        return;
+      }
+      const r = await fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=episode', { headers:{ Authorization:'Bearer ' + t } });
+      if (r.status === 204) { cur = null; delay = BASE; }
+      else if (r.status === 401) { s('sp_exp', 0); }
+      else if (r.status === 429) { delay = ((+r.headers.get('Retry-After') || 5) * 1000) + 500; }
+      else if (r.ok) { const playback = await r.json(); setTrack(playback); recordXP(playback); delay = BASE; paint(); loadNext(t).then(paint); }
+    } catch (e) {}
+    paint();
+    // si la canción está por terminar, volver a consultar justo cuando termina
+    let wait = delay;
+    if (cur && cur.playing && cur.dur) {
+      const rem = cur.dur - cur.prog - (Date.now() - cur.t);
+      wait = Math.min(delay, Math.max(300, rem + 350));
+    }
+    polling = false;
+    pollTimer = setTimeout(poll, wait);
+  }
+
+  /* ---------- Panel de ajustes ---------- */
+  function setStatus(msg, cls) { const e = $('#status'); e.textContent = msg; e.className = 'status ' + (cls || ''); }
+  const copy = (inputEl, btn) => {
+    inputEl.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(inputEl.value) : Promise.reject()).catch(() => document.execCommand('copy'));
+    const old = btn.textContent; btn.textContent = 'Copiado'; setTimeout(() => btn.textContent = old, 1400);
+  };
+
+  function makeURL(withSession) {
+    const p = [];
+    for (const k of Object.keys(DEF)) if (cfg[k] !== DEF[k]) p.push(k + '=' + encodeURIComponent(cfg[k]));
+    if (withSession && g('sp_cid')) p.push('cid=' + encodeURIComponent(g('sp_cid')));
+    if (withSession && g('sp_rt')) p.push('rt=' + encodeURIComponent(g('sp_rt')));
+    return PAGE_URL + (p.length ? '?' + p.join('&') : '');
+  }
+  function buildURL() { $('#url').value = makeURL(true); }
+
+  // dentro de la app de Windows: los cambios se aplican solos al overlay
+  let applyT = null;
+  function scheduleApply() {
+    if (!(window.nowplayingApp && window.nowplayingApp.applySettings)) return;
+    clearTimeout(applyT);
+    const st = $('#appStatus');
+    st.textContent = 'Aplicando…'; st.className = 'status';
+    applyT = setTimeout(async () => {
+      let ok = false;
+      try { ok = await window.nowplayingApp.applySettings(makeURL(false)); } catch (e) {}
+      st.textContent = ok ? 'Aplicado al overlay ✓' : 'No se pudo aplicar al overlay.';
+      st.className = 'status ' + (ok ? 'ok' : 'err');
+    }, 600);
+  }
+
+  const PRESETS = { save:[0,0,0], bal:[0,0,1], max:[1,1,1] }; // blur, smooth, trans
+  function readControls(ev) {
+    if (ev && ev.target && ev.target.id === 'c-preset' && PRESETS[ev.target.value]) {
+      const [b, sm, tr] = PRESETS[ev.target.value];
+      $('#c-blur').checked = !!b; $('#c-smooth').checked = !!sm; $('#c-trans').checked = !!tr;
+    }
+    cfg.theme = $('#c-theme').value; cfg.layout = $('#c-layout').value; cfg.cover = $('#c-cover').value;
+    cfg.scale = parseFloat($('#c-scale').value);
+    cfg.tx = $('#c-tx').value;
+    for (const k of ['explicit','progress','time','art','logo','hide','auto','next','blur','smooth','trans','egg']) cfg[k] = $('#c-' + k).checked ? 1 : 0;
+    cfg.viz = $('#c-viz').checked ? 1 : 0;
+    cfg.vizMode = $('#c-viz-mode').value;
+    cfg.vizQuality = $('#c-viz-quality').value;
+    cfg.vizSensitivity = parseFloat($('#c-viz-sensitivity').value);
+    const col = $('#c-accent');
+    cfg.accent = col.dataset.touched ? col.value.slice(1) : cfg.accent;
+    const cur3 = [cfg.blur, cfg.smooth, cfg.trans].join();
+    const hit = Object.keys(PRESETS).find(k => PRESETS[k].join() === cur3);
+    $('#c-preset').value = hit || 'custom';
+    applyCfg(); paint(); buildURL(); scheduleApply();
+  }
+
+  function initSetup(msg) {
+    preview = true;
+    document.body.classList.add('setup');
+    $('#preview').appendChild($('#stage'));
+    const demoImg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/></svg>');
+    cur = { id:'demo', demo:true, title:'Nombre de la canción', artist:'Artista', img:demoImg, dur:215000, prog:84000, playing:true, explicit:false, t:Date.now() };
+    nextFor = 'demo'; nextText = 'Siguiente canción – Artista';
+
+    if (window.nowplayingApp && window.nowplayingApp.applySettings) $('#appPanel').style.display = 'block';
+    $('#ruri').value = REDIRECT;
+    $('#cid').value = g('sp_cid') || '';
+    const secure = location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname);
+    $('#httpsWarn').style.display = secure ? 'none' : 'block';
+    const connected = !!g('sp_rt');
+    $('#logout').style.display = connected ? '' : 'none';
+    if (msg) setStatus(msg, 'err'); else if (connected) setStatus('Conectado a Spotify.', 'ok');
+
+    $('#c-theme').value = cfg.theme; $('#c-layout').value = cfg.layout; $('#c-cover').value = cfg.cover; $('#c-scale').value = cfg.scale; $('#c-tx').value = cfg.tx;
+    for (const k of ['explicit','progress','time','art','logo','hide','auto','next','blur','smooth','trans','egg']) $('#c-' + k).checked = !!cfg[k];
+    $('#c-viz').checked = !!cfg.viz; $('#c-viz-mode').value = cfg.vizMode; $('#c-viz-quality').value = cfg.vizQuality; $('#c-viz-sensitivity').value = cfg.vizSensitivity;
+    { const cur3 = [cfg.blur, cfg.smooth, cfg.trans].join(); $('#c-preset').value = Object.keys(PRESETS).find(k => PRESETS[k].join() === cur3) || 'custom'; }
+    if (cfg.accent) { const c = $('#c-accent'); c.value = '#' + (cfg.accent.length === 3 ? cfg.accent.replace(/./g, m => m + m) : cfg.accent); c.dataset.touched = '1'; }
+
+    document.querySelectorAll('#setup select, #setup input[type=checkbox], #setup input[type=range]').forEach(el => el.addEventListener('input', readControls));
+    $('#c-accent').addEventListener('input', e => { e.target.dataset.touched = '1'; $('#c-auto').checked = false; readControls(); });
+    $('#eggTest').onclick = () => window.__egg();
+    const markDone = id => $(id).classList.add('done');
+    const checkCid = () => {
+      const v = $('#cid').value.trim(), h = $('#cidHint');
+      $('#connect').disabled = !okCid(v);
+      if (!v) { h.textContent = ''; h.className = 'hint'; }
+      else if (okCid(v)) { h.textContent = 'Se ve bien ✓'; h.className = 'hint ok'; }
+      else { h.textContent = 'Todavía no parece un Client ID (son 32 letras y números).'; h.className = 'hint err'; }
+    };
+    $('#cid').addEventListener('input', checkCid);
+    $('#pasteCid').onclick = async () => {
+      try { $('#cid').value = (await navigator.clipboard.readText()).trim(); checkCid(); if (okCid($('#cid').value)) markDone('#st3'); }
+      catch (e) { $('#cidHint').textContent = 'Tu navegador no deja pegar con el botón: hacé clic en el cuadro y usá Ctrl+V.'; $('#cidHint').className = 'hint err'; $('#cid').focus(); }
+    };
+    $('#openDash').onclick = () => { window.open('https://developer.spotify.com/dashboard', '_blank', 'noopener'); markDone('#st1'); };
+    $('#copyRuri').addEventListener('click', () => markDone('#st2'));
+    checkCid();
+    if (SHARED_CID) { $('#quick').style.display = 'block'; $('#connectQuick').onclick = () => login(true); }
+    $('#advSum').textContent = connected ? 'Cambiar de cuenta o de app de Spotify' : (SHARED_CID ? 'Usar mi propia app de Spotify (avanzado)' : 'Pasos para conectar');
+    $('#advSum').classList.toggle('only', !connected && !SHARED_CID);
+    $('#adv').open = !connected && !SHARED_CID;
+    if (connected) ['#st1', '#st2', '#st3'].forEach(markDone);
+    $('#connect').onclick = () => login();
+    $('#logout').onclick = () => { logout(); location.reload(); };
+    $('#copyRuri').onclick = () => copy($('#ruri'), $('#copyRuri'));
+    $('#copyUrl').onclick = () => copy($('#url'), $('#copyUrl'));
+    $('#cid').addEventListener('change', () => { s('sp_cid', $('#cid').value.trim()); buildURL(); });
+    buildURL();
+  }
+
+  /* ---------- Modo overlay (app de Windows) ---------- */
+  const api = window.nowplayingApp;
+  const APP = q.get('app') === '1' && !!api;
+  const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+  const PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
+  const flash = () => { const c = $('#ctl'); c.classList.add('err'); setTimeout(() => c.classList.remove('err'), 700); };
+
+  function pollNow() { if (polling) return; clearTimeout(pollTimer); poll(); }
+
+  async function control(action) {
+    const t = await getToken();
+    if (!t) return flash();
+    let method = 'POST', path = action;
+    if (action === 'toggle') {
+      method = 'PUT';
+      path = cur && cur.playing ? 'pause' : 'play';
+      if (cur) { const now = Date.now(); if (cur.playing) cur.prog += now - cur.t; cur.t = now; cur.playing = !cur.playing; paint(); }
+    }
+    try {
+      const r = await fetch('https://api.spotify.com/v1/me/player/' + path, { method, headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok) flash();
+    } catch (e) { flash(); }
+    setTimeout(pollNow, action === 'toggle' ? 600 : 400);
+  }
+
+  function initApp() {
+    document.body.classList.add('app');
+    $('#b-prev').onclick = () => control('previous');
+    $('#b-play').onclick = () => control('toggle');
+    $('#b-next').onclick = () => control('next');
+    $('#b-viz-audio').onclick = () => vizAudioActive ? stopAudioCapture() : startAudioCapture();
+    updateVizButton();
+    // arrastrar la ventana desde la tarjeta
+    $('#card').addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      api.dragStart();
+      const up = () => { api.dragEnd(); window.removeEventListener('mouseup', up); window.removeEventListener('blur', up); };
+      window.addEventListener('mouseup', up);
+      window.addEventListener('blur', up);
+    });
+    // los clics pasan de largo salvo que el mouse esté sobre la tarjeta
+    let ign = true; api.setIgnore(true);
+    document.addEventListener('mousemove', e => {
+      const over = !!e.target.closest('#stage') && $('#card').classList.contains('show');
+      if (over === ign) { ign = !over; api.setIgnore(ign); }
+    });
+    // la ventana se ajusta al tamaño de la tarjeta
+    let lw = 0, lh = 0;
+    const fitWin = () => {
+      const r = $('#stage').getBoundingClientRect();
+      const w = Math.ceil(r.right + 48), h = Math.ceil(r.bottom + 48);
+      if (w !== lw || h !== lh) { lw = w; lh = h; api.setSize(w, h); }
+    };
+    new ResizeObserver(fitWin).observe($('#stage'));
+    fitWin();
+  }
+
+  /* ---------- Arranque ---------- */
+  (async () => {
+    applyCfg();
+    (function loop() { tickBar(); setTimeout(loop, cfg.smooth ? 250 : 500); })();
+    if (APP) initApp();
+    const res = await handleCallback();
+    if (res === 'redirect') return;
+    if (!APP && (res || !g('sp_rt') || location.hash === '#ajustes')) {
+      initSetup(res);
+      paint(); tickBar();
+    } else {
+      poll();
+    }
+  })();
+})();
+</script>
+</body>
+</html>
