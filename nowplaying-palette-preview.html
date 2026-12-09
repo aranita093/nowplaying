@@ -1311,7 +1311,13 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
   function setTrack(j) {
     const it = j && j.item;
-    if (!it) { cur = null; try { localStorage.removeItem(LIVE_KEY); } catch(e) {} liveTrackSignature=''; return; }
+    if (!it) {
+      cur = null;
+      try { localStorage.removeItem(LIVE_KEY); } catch(e) { console.warn('[NowPlaying] No se pudo limpiar la canción actual:', e); }
+      liveTrackSignature='';
+      publishPlaybackEvent('live-track', null);
+      return;
+    }
     const ep = it.type === 'episode';
     const imgs = (ep ? it.images : (it.album && it.album.images)) || [];
     cur = {
@@ -1325,6 +1331,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
       const signature = [live.id,live.title,live.artist,live.image,live.playing].join('|');
       if (signature !== liveTrackSignature || Date.now()-liveTrackWriteAt >= 2500) {
         localStorage.setItem(LIVE_KEY, JSON.stringify(live));
+        publishPlaybackEvent('live-track', live);
         liveTrackSignature=signature; liveTrackWriteAt=Date.now();
       }
     } catch(e) {}
@@ -1339,7 +1346,20 @@ button:disabled{opacity:.4;cursor:not-allowed}
   xpData.version = 1; xpData.totalMs = Number(xpData.totalMs) || 0; xpData.totalPlays = Number(xpData.totalPlays) || 0; xpData.xp = Number(xpData.xp) || 0;
   xpData.tracks = xpData.tracks || {}; xpData.days = xpData.days || {}; xpData.plays = Array.isArray(xpData.plays) ? xpData.plays : [];
   let xpLast = null, xpLastSave = 0;
-  function xpSave() { if (Date.now() - xpLastSave < 15000) return; xpData.updatedAt = new Date().toISOString(); try { localStorage.setItem(XP_KEY, JSON.stringify(xpData)); xpLastSave = Date.now(); } catch (e) {} }
+  let playbackChannel = null;
+  try { if ('BroadcastChannel' in window) playbackChannel = new BroadcastChannel('nowplaying-playback-v1'); } catch (e) {}
+  function publishPlaybackEvent(type, payload) {
+    try { if (playbackChannel) playbackChannel.postMessage({ type, payload, at: Date.now() }); } catch (e) {}
+  }
+  function xpSave(force = false) {
+    if (!force && Date.now() - xpLastSave < 15000) return;
+    xpData.updatedAt = new Date().toISOString();
+    try {
+      localStorage.setItem(XP_KEY, JSON.stringify(xpData));
+      xpLastSave = Date.now();
+      publishPlaybackEvent('xp-updated', { updatedAt: xpData.updatedAt, xp: xpData.xp, totalPlays: xpData.totalPlays });
+    } catch (e) { console.warn('[NowPlaying XP] No se pudo guardar el progreso:', e); }
+  }
   function recordXP(playback) {
     const item = playback && playback.item;
     if (!item) { xpLast = null; xpSave(); return; }
