@@ -81,29 +81,29 @@ jobs:
           Get-FileHash $msix -Algorithm SHA256 | Format-List
           "MSIX_PATH=$msix" >> $env:GITHUB_ENV
 
-      - name: Locate or install Inno Setup
+      - name: Locate Inno Setup compiler
         shell: pwsh
         run: |
-          $roots = @("${env:ProgramFiles(x86)}\\Inno Setup", "${env:ProgramFiles}\\Inno Setup")
-          $iscc = $null
-          foreach ($root in $roots) {
-            if (Test-Path $root) {
-              $iscc = Get-ChildItem $root -Filter "ISCC.exe" -Recurse | Select-Object -First 1
-              if ($iscc) { break }
-            }
-          }
-          if (-not $iscc) {
-            choco install innosetup --yes --no-progress --execution-timeout=180
-            if ($LASTEXITCODE -ne 0) { throw "Chocolatey could not install Inno Setup." }
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($iscc) {
+            $isccPath = $iscc.Source
+          } else {
+            $roots = @(
+              "${env:ProgramFiles(x86)}\\Inno Setup 6",
+              "${env:ProgramFiles}\\Inno Setup 6",
+              "${env:ProgramData}\\chocolatey\\lib\\innosetup"
+            )
+            $found = $null
             foreach ($root in $roots) {
               if (Test-Path $root) {
-                $iscc = Get-ChildItem $root -Filter "ISCC.exe" -Recurse | Select-Object -First 1
-                if ($iscc) { break }
+                $found = Get-ChildItem $root -Filter "ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($found) { break }
               }
             }
+            if (-not $found) { throw "Inno Setup is installed by Chocolatey but ISCC.exe was not found in the known install folders." }
+            $isccPath = $found.FullName
           }
-          if (-not $iscc) { throw "Inno Setup compiler was not found." }
-          "ISCC_PATH=$($iscc.FullName)" >> $env:GITHUB_ENV
+          "ISCC_PATH=$isccPath" >> $env:GITHUB_ENV
 
       - name: Build EXE installer that installs the MSIX
         shell: pwsh
