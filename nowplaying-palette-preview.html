@@ -1378,13 +1378,17 @@ button:disabled{opacity:.4;cursor:not-allowed}
         xpLast.xpRemainder += delta; while (xpLast.xpRemainder >= 60000) { xpData.xp++; xpLast.xpRemainder -= 60000; }
       }
     }
-    if (!xpLast || xpLast.id !== id) {
+    const isNewPlay = !xpLast || xpLast.id !== id;
+    if (isNewPlay) {
       const event = { id, title, artist, image, ms: 0, day, at: Date.now(), counted: false };
       xpData.plays.unshift(event); xpData.plays = xpData.plays.slice(0, 300);
-      if (!xpData.tracks[id]) xpData.xp += 5;
+      if (!xpData.tracks[id]) {
+        xpData.tracks[id] = { id, title, artist, image, ms: 0, plays: 0 };
+        xpData.xp += 5;
+      }
       xpLast = { id, progress, playing, event, xpRemainder: 0 };
     } else { xpLast.progress = progress; xpLast.playing = playing; }
-    xpSave();
+    xpSave(isNewPlay);
   }
   /* ---------- Spotify polling ---------- */
   const BASE = 1500;
