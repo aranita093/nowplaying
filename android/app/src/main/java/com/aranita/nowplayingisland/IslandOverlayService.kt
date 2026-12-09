@@ -146,6 +146,7 @@ class IslandOverlayService : Service() {
                     handler.post {
                         if (track == null) {
                             titleView?.text = "Esperando música"
+                            rightTitleView?.text = "Esperando música"
                             artistView?.text = "Reproducí algo para empezar"
                             visualizerView?.setPlaying(false)
                             if (lastArtworkKey != null) {
@@ -155,6 +156,7 @@ class IslandOverlayService : Service() {
                         } else {
                             titleView?.text = track.title
                             titleView?.isSelected = true
+                            rightTitleView?.text = track.title
                             artistView?.text = track.artist?.takeIf { it.isNotBlank() } ?: ""
                             visualizerView?.setPlaying(track.isPlaying)
                             if (artworkChanged) {
@@ -239,33 +241,33 @@ class IslandOverlayService : Service() {
         }
         islandBackground = root.background as GradientDrawable
 
-        val left = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val coverFrame = FrameLayout(this)
+        val leftArea = FrameLayout(this)
         val cover = ImageView(this).apply {
             setBackgroundColor(Color.rgb(55, 55, 68))
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "Portada del álbum"
         }
         coverView = cover
-        coverFrame.addView(cover, FrameLayout.LayoutParams(dp(31), dp(31)))
+        leftArea.addView(cover, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER_VERTICAL or Gravity.RIGHT))
         val placeholder = TextView(this).apply {
             text = "♫"
             textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(99, 73, 150), Color.rgb(35, 112, 120))).apply { cornerRadius = dp(8).toFloat() }
+                intArrayOf(Color.rgb(99, 73, 150), Color.rgb(35, 112, 120))).apply { cornerRadius = dp(9).toFloat() }
         }
         placeholderView = placeholder
-        coverFrame.addView(placeholder, FrameLayout.LayoutParams(dp(31), dp(31)))
-        left.addView(coverFrame, LinearLayout.LayoutParams(dp(31), dp(31)))
+        leftArea.addView(placeholder, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER_VERTICAL or Gravity.RIGHT))
+        root.addView(leftArea, LinearLayout.LayoutParams(dp(120), dp(38)))
+
+        // The central empty area is deliberately aligned with the front camera.
+        root.addView(View(this), LinearLayout.LayoutParams(dp(34), dp(38)))
+
+        val rightSlot = FrameLayout(this)
         val metadata = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), 0, 0, 0)
         }
         val title = TextView(this).apply {
             text = "Buscando música…"
@@ -279,7 +281,7 @@ class IslandOverlayService : Service() {
             isSelected = true
         }
         titleView = title
-        metadata.addView(title, LinearLayout.LayoutParams(dp(88), dp(17)))
+        metadata.addView(title, LinearLayout.LayoutParams(dp(112), dp(17)))
         val artist = TextView(this).apply {
             text = " "
             setTextColor(Color.LTGRAY)
@@ -288,43 +290,24 @@ class IslandOverlayService : Service() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         artistView = artist
-        metadata.addView(artist, LinearLayout.LayoutParams(dp(88), dp(14)))
-        left.addView(metadata, LinearLayout.LayoutParams(dp(95), dp(34)))
-        root.addView(left, LinearLayout.LayoutParams(dp(126), dp(38)))
+        metadata.addView(artist, LinearLayout.LayoutParams(dp(112), dp(14)))
+        rightSlot.addView(metadata, FrameLayout.LayoutParams(dp(112), dp(34), Gravity.CENTER_VERTICAL or Gravity.LEFT))
 
-        // Empty center slot aligns the black pill around the physical camera cutout.
-        root.addView(View(this), LinearLayout.LayoutParams(dp(34), dp(38)))
-
-        val rightSlot = FrameLayout(this)
-        val rightTitle = TextView(this).apply {
-            text = "Now Playing"
-            setTextColor(Color.WHITE)
-            textSize = 10f
-            maxLines = 1
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-            marqueeRepeatLimit = -1
-            isSelected = true
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        rightSlot.addView(rightTitle, FrameLayout.LayoutParams(dp(76), dp(34), Gravity.CENTER_VERTICAL))
-        // Keep the right-side title synced and scrollable; it occupies the slot opposite the cover.
-        rightTitleView = rightTitle
         val visualizer = MiniVisualizer(this)
         visualizerView = visualizer
         rightSlot.addView(visualizer, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
         visualizer.visibility = View.INVISIBLE
-        root.addView(rightSlot, LinearLayout.LayoutParams(dp(78), dp(38)))
 
         val close = TextView(this).apply {
             text = "×"
-            textSize = 19f
+            textSize = 17f
             gravity = Gravity.CENTER
             setTextColor(Color.argb(190, 255, 255, 255))
             setOnClickListener { stopSelf() }
             contentDescription = "Cerrar isla"
         }
-        root.addView(close, LinearLayout.LayoutParams(dp(22), dp(34)))
+        rightSlot.addView(close, FrameLayout.LayoutParams(dp(18), dp(34), Gravity.RIGHT or Gravity.CENTER_VERTICAL))
+        root.addView(rightSlot, LinearLayout.LayoutParams(dp(120), dp(38)))
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, dp(48),
