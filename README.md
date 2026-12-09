@@ -1,30 +1,20 @@
-# Now Playing
+# NowPlaying RGB v3 — prueba de Windows
 
-Aplicación nativa de Windows para mostrar el estado de reproducción de Spotify.
+Esta rama reúne la versión RGB v3 que corrige la sincronización del Logitech G203 LIGHTSYNC, junto con el diagnóstico del color de acento de Windows.
 
-## RGB Sync — Logitech G203 LIGHTSYNC
+## Compilación
 
-La sincronización RGB usa los valores locales de Windows Dynamic Lighting en:
+La workflow de GitHub Actions compila en Windows x64:
+- El puente nativo de Windows Dynamic Lighting.
+- El paquete MSIX firmado con un certificado temporal de prueba.
+- Un instalador EXE que importa el certificado de prueba en el almacén Trusted People del equipo y luego instala el MSIX.
 
-`HKCU\Software\Microsoft\Lighting\Devices`
+El EXE solicita elevación de administrador porque Windows requiere confiar en el certificado de firma del paquete de prueba. El certificado es específico de esa compilación y se entrega como archivo separado en el artefacto de Actions.
 
-La app detecta la entrada del G203 en tiempo de ejecución mediante sus identificadores de modelo y las relaciones Plug and Play. No guarda identificadores únicos del equipo.
+## Instalación de prueba
 
-- Canciones normales: color dominante de la portada.
-- “You're Under Arrest”: alternancia rojo/azul.
-- Pausa: rojo fijo.
-- Al cerrar la app: Windows recupera su configuración habitual de iluminación.
+1. Descargá el artefacto `NowPlaying-RGB-v3-Installer` de la ejecución de GitHub Actions.
+2. Ejecutá `NowPlaying-RGB-v3-Setup-*.exe` y aceptá el aviso de UAC.
+3. Al abrir la ventana RGB Sync, seguí el aviso de prioridad: Configuración > Personalización > Iluminación dinámica > Control de iluminación en segundo plano; colocá NowPlaying primero.
 
-El controlador mantiene una única sesión de PowerShell durante la ejecución para evitar crear un proceso por cada cambio de color.
-
-## Desarrollo
-
-Desde `overlay/`:
-
-```powershell
-npm install
-npm start
-npm run dist
-```
-
-La prueba de RGB se puede abrir desde el menú de la bandeja: **RGB Sync — prueba de color**.
+La firma es de prueba, no un certificado comercial. Esta compilación está destinada a pruebas controladas y no es un instalador de distribución pública.
