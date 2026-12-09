@@ -958,6 +958,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     if (!APP || !api || !api.windowsAccent || !hex) return null;
     // Secuencia monotónica también entre recargas del overlay; el proceso principal sigue vivo.
     const mainRequestId = Date.now() * 1000 + requestId;
+    colorDiagnostic('accent-send', { hex, requestId, mainRequestId, trackId: cur ? String(cur.id) : null });
     let result = null;
     for (let attempt = 1; attempt <= 3; attempt++) {
       if (requestId !== autoRequestId) { colorDiagnostic('accent-stale', { hex, attempt }); return null; }
@@ -1518,3 +1519,5 @@ button:disabled{opacity:.4;cursor:not-allowed}
 </script>
 </body>
 </html>
+
+[executed on device: LaMaleducada (42bacefe-17ab-4d76-a394-8d120db4259d)]
