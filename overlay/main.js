@@ -729,7 +729,7 @@ function closeUpdaterProgress() {
 }
 
 function configureAutoUpdater() {
-  if (!app.isPackaged || isPortableBuild()) return;
+  if (!app.isPackaged || isPortableBuild() || isLampArrayMsixTest) return;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
