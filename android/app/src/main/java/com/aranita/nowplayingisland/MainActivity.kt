@@ -4,8 +4,12 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,12 +23,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
     private lateinit var spotify: SpotifyAuth
     private val settings by lazy { getSharedPreferences("island_settings", MODE_PRIVATE) }
     private var connected by mutableStateOf(false)
     private var mediaAccess by mutableStateOf(false)
+    private var notificationPermission by mutableStateOf(false)
+    private lateinit var notificationPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>
     private var androidMediaEnabled by mutableStateOf(true)
     private var spotifyConnectEnabled by mutableStateOf(false)
     private var message by mutableStateOf("Tu isla está lista para la música.")
@@ -32,6 +39,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         spotify = SpotifyAuth(this)
+        notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notificationPermission = granted
+            message = if (granted) "Notificaciones permitidas." else "Notificaciones rechazadas. Podés seguir; algunas funciones del aviso del servicio podrían estar limitadas."
+        }
         refreshState()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -41,10 +52,15 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     hasOverlayPermission = Settings.canDrawOverlays(this),
                     hasMediaAccess = mediaAccess,
+                    hasNotificationPermission = notificationPermission,
                     spotifyConnected = connected,
                     androidMediaEnabled = androidMediaEnabled,
                     spotifyConnectEnabled = spotifyConnectEnabled,
                     message = message,
+                    onRequestNotifications = {
+                        if (Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else notificationPermission = true
+                    },
                     onGrantOverlay = {
                         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                     },
@@ -82,6 +98,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshState() {
         connected = spotify.isConnected()
         mediaAccess = hasMediaNotificationAccess()
+        notificationPermission = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         androidMediaEnabled = settings.getBoolean("android_media_enabled", true)
         spotifyConnectEnabled = settings.getBoolean("spotify_connect_enabled", false)
     }
@@ -119,10 +136,12 @@ class MainActivity : ComponentActivity() {
 private fun HomeScreen(
     hasOverlayPermission: Boolean,
     hasMediaAccess: Boolean,
+    hasNotificationPermission: Boolean,
     spotifyConnected: Boolean,
     androidMediaEnabled: Boolean,
     spotifyConnectEnabled: Boolean,
     message: String,
+    onRequestNotifications: () -> Unit,
     onGrantOverlay: () -> Unit,
     onRequestMediaAccess: () -> Unit,
     onAndroidMediaChanged: (Boolean) -> Unit,
@@ -186,19 +205,45 @@ private fun HomeScreen(
             }
         }
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color(0xFF1A1A22)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("PERMISOS Y PRIVACIDAD", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Text("El acceso multimedia lee el título, artista y portada de la sesión activa para mostrarla en la isla. No se usa para leer mensajes ni enviar notificaciones a terceros.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
-                if (androidMediaEnabled && !hasMediaAccess) {
-                    Button(onClick = onRequestMediaAccess, modifier = Modifier.fillMaxWidth()) { Text("Habilitar acceso multimedia") }
-                } else {
-                    Text(if (hasMediaAccess) "✓ Acceso multimedia habilitado" else "Acceso multimedia desactivado", color = Color(0xFF9DDCCF), style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("CONFIGURACIÓN INICIAL", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text("Vamos permiso por permiso. Te explicamos para qué sirve y Android muestra su propia pantalla para que decidas.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                val nextStep = when {
+                    !hasNotificationPermission -> 0
+                    !hasOverlayPermission -> 1
+                    androidMediaEnabled && !hasMediaAccess -> 2
+                    else -> -1
                 }
-                if (!hasOverlayPermission) {
-                    Button(onClick = onGrantOverlay, modifier = Modifier.fillMaxWidth()) { Text("Permitir mostrar sobre otras apps") }
-                } else {
-                    Text("✓ Permiso para mostrar la isla habilitado", color = Color(0xFF9DDCCF), style = MaterialTheme.typography.bodySmall)
+                when (nextStep) {
+                    0 -> {
+                        Text("PASO 1 DE 3 · NOTIFICACIONES", color = Color(0xFFD2C9FF), style = MaterialTheme.typography.labelMedium)
+                        Text("Permite mostrar el aviso persistente mientras la isla está activa. No habilita leer tus notificaciones.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = onRequestNotifications, modifier = Modifier.fillMaxWidth()) { Text("Solicitar permiso") }
+                        Text("Es opcional: si lo rechazás, podés continuar, aunque Android puede limitar cómo se muestra el aviso del servicio.", color = Color(0xFF888795), style = MaterialTheme.typography.bodySmall)
+                    }
+                    1 -> {
+                        Text("PASO 2 DE 3 · MOSTRAR SOBRE OTRAS APPS", color = Color(0xFFD2C9FF), style = MaterialTheme.typography.labelMedium)
+                        Text("Es lo que permite dibujar la mini isla por encima de YouTube Music, juegos y otras aplicaciones. Android abre su pantalla de Ajustes para que lo habilites.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = onGrantOverlay, modifier = Modifier.fillMaxWidth()) { Text("Abrir permiso de superposición") }
+                    }
+                    2 -> {
+                        Text("PASO 3 DE 3 · ACCESO A SESIONES MULTIMEDIA", color = Color(0xFFD2C9FF), style = MaterialTheme.typography.labelMedium)
+                        Text("Permite detectar el título, artista y portada de lo que está sonando, por ejemplo en Spotify, YouTube Music o Apple Music. No permite leer tus chats. Android requiere que lo actives manualmente en Ajustes.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = onRequestMediaAccess, modifier = Modifier.fillMaxWidth()) { Text("Abrir acceso multimedia") }
+                    }
+                    else -> {
+                        Text("✓ CONFIGURACIÓN COMPLETA", color = Color(0xFF9DDCCF), style = MaterialTheme.typography.titleSmall)
+                        Text("Los permisos necesarios están listos. Podés activar la isla.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                        if (!hasNotificationPermission) Text("Notificaciones opcionales rechazadas.", color = Color(0xFFB9B8C5), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
+                HorizontalDivider(color = Color(0xFF353540))
+                Text("Estado: " + listOf(
+                    if (hasNotificationPermission) "notificaciones ✓" else "notificaciones opcionales pendientes",
+                    if (hasOverlayPermission) "superposición ✓" else "superposición pendiente",
+                    if (hasMediaAccess) "multimedia ✓" else "multimedia pendiente"
+                ).joinToString(" · "), color = Color(0xFF9DDCCF), style = MaterialTheme.typography.bodySmall)
+                Text("El acceso multimedia solo se usa para mostrar la reproducción en la isla. Spotify Connect es independiente y opcional.", color = Color(0xFF888795), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (spotifyConnectEnabled) {
