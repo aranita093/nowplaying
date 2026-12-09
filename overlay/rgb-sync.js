@@ -442,4 +442,36 @@ async function setG203LampArrayUniformColor(hex) {
   try { return await nativeLampArray.setColor(String(hex)); }
   catch (error) { return { ok: false, error: error?.message || String(error) }; }
 }
-module.exports = { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, shutdownRgb, getG203LampDetails, setG203LampColorForIndex, setG203LampArrayUniformColor };
+function normalizeCoverPalette(colors) {
+  if (!Array.isArray(colors) || colors.length < 1 || colors.length > 3 || colors.some(color => !/^#?[0-9a-fA-F]{6}$/.test(String(color || '')))) return { ok: false, error: 'La paleta debe tener entre 1 y 3 colores #RRGGBB.' };
+  return { ok: true, colors: colors.map(color => '#' + String(color).replace(/^#/, '').toUpperCase()) };
+}
+async function applyG203Palette(colors) {
+  const normalized = normalizeCoverPalette(colors);
+  if (!normalized.ok) return normalized;
+  const details = await getG203LampDetails();
+  if (!details?.ok || !Array.isArray(details.lamps) || !details.lamps.length) {
+    const fallback = await applyG203Color(normalized.colors[0]);
+    return fallback.ok ? { ...fallback, paletteFallback: true, colors: normalized.colors } : fallback;
+  }
+  const lamps = [...details.lamps].sort((a, b) => (Number(a.position?.x) - Number(b.position?.x)) || (Number(a.position?.y) - Number(b.position?.y)) || (Number(a.index) - Number(b.index)));
+  const assignments = [];
+  for (let i = 0; i < lamps.length; i++) {
+    const color = normalized.colors.length === 1 ? normalized.colors[0] : normalized.colors.length === 2 ? (i % 2 === 0 ? normalized.colors[0] : normalized.colors[1]) : normalized.colors[Math.min(i, 2)];
+    const result = await setG203LampColorForIndex(Number(lamps[i].index), color);
+    if (!result?.ok) return { ok: false, error: result?.reason || result?.error || 'No se pudo aplicar toda la paleta.', assignments, failedIndex: lamps[i].index };
+    assignments.push({ index: Number(lamps[i].index), color, position: lamps[i].position || null });
+  }
+  return { ok: true, method: 'LampArray-palette', device: details.name || 'Logitech G203 LIGHTSYNC', colors: normalized.colors, assignments, lampsUpdated: assignments.length };
+}
+async function recoverG203Palette(colors) {
+  cachedTarget = null;
+  stopRegistryWriter(new Error('Reiniciando el controlador RGB tras reanudar Windows.'));
+  try {
+    const target = await getRegistryTarget();
+    const refresh = await refreshDynamicLightingControl(target);
+    if (refresh.refreshed) console.info('[RGB] Control Dynamic Lighting del G203 reactivado.');
+  } catch (error) { console.warn('[RGB] No se pudo reactivar Dynamic Lighting; se intentará aplicar la paleta igualmente:', error); }
+  return applyG203Palette(colors);
+}
+module.exports = { getRgbCompatibility, getG203Status, refreshG203Connection, applyG203Color, recoverG203Color, recoverG203Palette, applyG203Palette, shutdownRgb, getG203LampDetails, setG203LampColorForIndex, setG203LampArrayUniformColor };
