@@ -117,7 +117,7 @@ class IslandOverlayService : Service() {
             showVisualizer = !showVisualizer
             val incoming = if (showVisualizer) visualizerView else titleView
             val outgoing = if (showVisualizer) titleView else visualizerView
-            if (!showVisualizer) artistView?.visibility = View.VISIBLE
+            if (!showVisualizer) artistView?.apply { alpha = 1f; visibility = View.VISIBLE }
             incoming?.apply {
                 alpha = 0f
                 visibility = View.VISIBLE
