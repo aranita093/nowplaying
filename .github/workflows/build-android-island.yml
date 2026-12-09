@@ -29,25 +29,34 @@ jobs:
       - name: Verify Kotlin and Android compilation
         working-directory: android
         run: gradle assembleDebug
-      - name: Restore persistent release signing key
+      - name: Restore existing NowPlaying signing certificate
         env:
-          NP_SIGNING_PASSWORD: ${{ secrets.NP_SIGNING_PASSWORD }}
+          PFX_BASE64: ${{ secrets.NOWPLAYING_SIGNING_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.NOWPLAYING_SIGNING_PFX_PASSWORD }}
         run: |
-          if [ -z "$NP_SIGNING_PASSWORD" ]; then
-            echo "::error::Missing repository secret NP_SIGNING_PASSWORD. Add it in Settings > Secrets and variables > Actions."
+          set -euo pipefail
+          if [ -z "$PFX_BASE64" ] || [ -z "$PFX_PASSWORD" ]; then
+            echo "::error::The existing NOWPLAYING_SIGNING_PFX_BASE64 / NOWPLAYING_SIGNING_PFX_PASSWORD repository secrets are not available."
             exit 1
           fi
           mkdir -p android/app/build
-          base64 -d android/signing/nowplaying-release.jks.enc.b64 > /tmp/nowplaying-release.jks.enc
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
-            -in /tmp/nowplaying-release.jks.enc \
-            -out android/app/build/nowplaying-release.jks \
-            -pass env:NP_SIGNING_PASSWORD
+          printf '%s' "$PFX_BASE64" | base64 --decode > android/app/build/nowplaying-release.pfx
+          keytool -list -v -keystore android/app/build/nowplaying-release.pfx -storetype PKCS12 -storepass "$PFX_PASSWORD" > /tmp/nowplaying-cert-info.txt
+          ALIAS="$(sed -n 's/^Alias name: //p' /tmp/nowplaying-cert-info.txt | head -n 1)"
+          if [ -z "$ALIAS" ]; then
+            echo "::error::Could not determine the alias from the existing PFX certificate."
+            exit 1
+          fi
+          echo "NP_SIGNING_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+          echo "Existing signing certificate loaded; alias detected."
       - name: Build signed release APK
         working-directory: android
         env:
-          NP_SIGNING_PASSWORD: ${{ secrets.NP_SIGNING_PASSWORD }}
+          NOWPLAYING_SIGNING_PFX_PASSWORD: ${{ secrets.NOWPLAYING_SIGNING_PFX_PASSWORD }}
         run: gradle assembleRelease
+      - name: Verify APK signature
+        run: |
+          apksigner verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
       - name: Prepare APK with stable filename
         run: cp android/app/build/outputs/apk/release/app-release.apk NowPlaying-Island.apk
       - name: Publish direct APK download
