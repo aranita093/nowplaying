@@ -61,24 +61,27 @@ class IslandOverlayService : Service() {
                     } else null
 
                     val artworkKey = track?.sourceKey
-                    val bitmap = when {
-                        track == null -> null
-                        artworkKey == lastArtworkKey -> null
-                        track.bitmap != null -> track.bitmap
-                        track.imageUrl != null -> downloadCover(track.imageUrl)
+                    val artworkChanged = track != null && artworkKey != lastArtworkKey
+                    val bitmap = if (!artworkChanged) null else when {
+                        track?.bitmap != null -> track.bitmap
+                        track?.imageUrl != null -> downloadCover(track.imageUrl)
                         else -> null
                     }
-                    if (track != null && artworkKey != lastArtworkKey) lastArtworkKey = artworkKey
+                    if (artworkChanged) lastArtworkKey = artworkKey
 
                     handler.post {
                         if (track == null) {
                             titleView?.text = "Esperando música"
                             titleView?.alpha = 0.7f
+                            if (lastArtworkKey != null) {
+                                lastArtworkKey = null
+                                clearArtwork()
+                            }
                         } else {
                             titleView?.text = track.title
                             titleView?.alpha = if (track.isPlaying) 1f else 0.65f
-                            if (artworkKey != lastArtworkKey || bitmap != null) {
-                                if (bitmap != null) applyCover(bitmap)
+                            if (artworkChanged) {
+                                if (bitmap != null) applyCover(bitmap) else clearArtwork()
                             }
                         }
                     }
@@ -127,7 +130,9 @@ class IslandOverlayService : Service() {
                 bitmap = bitmap,
                 imageUrl = null,
                 isPlaying = state == android.media.session.PlaybackState.STATE_PLAYING,
-                sourceKey = "android:" + controller.packageName + ":" + title
+                sourceKey = "android:" + controller.packageName + ":" + title + ":" +
+                    (metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "") + ":" +
+                    (metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "")
             )
         } catch (_: SecurityException) {
             null
@@ -198,6 +203,13 @@ class IslandOverlayService : Service() {
         }
         return try { connection.inputStream.use { BitmapFactory.decodeStream(it) } }
         finally { connection.disconnect() }
+    }
+
+    private fun clearArtwork() {
+        coverView?.setImageDrawable(null)
+        coverView?.setBackgroundColor(Color.rgb(65, 65, 75))
+        islandBackground?.setColor(Color.rgb(29, 29, 34))
+        islandView?.invalidate()
     }
 
     private fun applyCover(bitmap: Bitmap) {
