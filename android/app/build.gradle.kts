@@ -10,12 +10,23 @@ android {
         applicationId = "com.aranita.nowplayingisland"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
+    }
+    signingConfigs {
+        create("release") {
+            storeFile = file("build/nowplaying-release.jks")
+            storePassword = System.getenv("NP_SIGNING_PASSWORD") ?: ""
+            keyAlias = "nowplaying-release"
+            keyPassword = System.getenv("NP_SIGNING_PASSWORD") ?: ""
+        }
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
