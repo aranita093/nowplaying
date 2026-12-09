@@ -16,13 +16,18 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
+import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.view.Choreographer
 import android.view.Gravity
-import android.view.WindowManager
 import android.view.View
+import android.view.WindowManager
+import android.view.animation.LinearInterpolator
+import android.animation.ValueAnimator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,30 +38,48 @@ import java.net.URL
 import kotlin.math.sin
 
 private class MiniVisualizer(context: android.content.Context) : View(context) {
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        alpha = 220
-    }
-    var isPlaying: Boolean = false
-        set(value) {
-            field = value
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; alpha = 235 }
+    private var phase = 0f
+    private var animator: ValueAnimator? = null
+
+    fun setPlaying(playing: Boolean) {
+        if (playing && animator == null) {
+            animator = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
+                duration = 1050L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    phase = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        } else if (!playing) {
+            animator?.cancel()
+            animator = null
+            phase = 0f
             invalidate()
         }
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val barWidth = dp(3).toFloat()
         val gap = dp(3).toFloat()
         val centerY = height / 2f
-        val phase = if (isPlaying) android.os.SystemClock.uptimeMillis() / 180.0 else 0.0
-        for (i in 0..2) {
-            val wave = if (isPlaying) (sin(phase + i * 1.35) + 1.0) / 2.0 else 0.18
-            val barHeight = dp(5).toFloat() + dp(17).toFloat() * wave.toFloat()
-            val left = (width - (barWidth * 3 + gap * 2)) / 2f + i * (barWidth + gap)
+        for (i in 0..3) {
+            val wave = if (animator != null) (sin(phase + i * 1.15) + 1.0) / 2.0 else 0.12
+            val barHeight = dp(5).toFloat() + dp(18).toFloat() * wave.toFloat()
+            val left = (width - (barWidth * 4 + gap * 3)) / 2f + i * (barWidth + gap)
             canvas.drawRoundRect(left, centerY - barHeight / 2f, left + barWidth,
                 centerY + barHeight / 2f, barWidth, barWidth, barPaint)
         }
-        if (isPlaying) postInvalidateDelayed(90)
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        animator = null
+        super.onDetachedFromWindow()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -67,6 +90,7 @@ private data class IslandTrack(
     val artist: String?,
     val bitmap: Bitmap?,
     val imageUrl: String?,
+    val artworkUri: Uri?,
     val isPlaying: Boolean,
     val sourceKey: String
 )
@@ -78,12 +102,24 @@ class IslandOverlayService : Service() {
     private var artistView: TextView? = null
     private var visualizerView: MiniVisualizer? = null
     private var coverView: ImageView? = null
+    private var placeholderView: TextView? = null
     private var islandBackground: GradientDrawable? = null
     private val handler = Handler(Looper.getMainLooper())
     private val spotify by lazy { SpotifyAuth(this) }
     private val prefs by lazy { getSharedPreferences("island_settings", MODE_PRIVATE) }
     private var lastArtworkKey: String? = null
     @Volatile private var polling = false
+    private var showVisualizer = false
+
+    private val alternateTask = object : Runnable {
+        override fun run() {
+            showVisualizer = !showVisualizer
+            titleView?.visibility = if (showVisualizer) View.INVISIBLE else View.VISIBLE
+            artistView?.visibility = if (showVisualizer) View.INVISIBLE else View.VISIBLE
+            visualizerView?.visibility = if (showVisualizer) View.VISIBLE else View.INVISIBLE
+            handler.postDelayed(this, 2600L)
+        }
+    }
 
     private val pollTask = object : Runnable {
         override fun run() {
@@ -93,7 +129,7 @@ class IslandOverlayService : Service() {
                     val localTrack = if (prefs.getBoolean("android_media_enabled", true)) readAndroidMedia() else null
                     val track = localTrack ?: if (prefs.getBoolean("spotify_connect_enabled", false)) {
                         spotify.currentlyPlaying()?.let {
-                            IslandTrack(it.title, it.artist, null, it.imageUrl, it.isPlaying, "spotify:" + (it.imageUrl ?: it.title))
+                            IslandTrack(it.title, it.artist, null, it.imageUrl, null, it.isPlaying, "spotify:" + (it.imageUrl ?: it.title))
                         }
                     } else null
 
@@ -101,6 +137,7 @@ class IslandOverlayService : Service() {
                     val artworkChanged = track != null && artworkKey != lastArtworkKey
                     val bitmap = if (!artworkChanged) null else when {
                         track?.bitmap != null -> track.bitmap
+                        track?.artworkUri != null -> loadArtworkUri(track.artworkUri)
                         track?.imageUrl != null -> downloadCover(track.imageUrl)
                         else -> null
                     }
@@ -109,21 +146,19 @@ class IslandOverlayService : Service() {
                     handler.post {
                         if (track == null) {
                             titleView?.text = "Esperando música"
-                            artistView?.text = ""
-                            visualizerView?.isPlaying = false
-                            titleView?.alpha = 0.7f
+                            artistView?.text = "Reproducí algo para empezar"
+                            visualizerView?.setPlaying(false)
                             if (lastArtworkKey != null) {
                                 lastArtworkKey = null
                                 clearArtwork()
                             }
                         } else {
                             titleView?.text = track.title
+                            titleView?.isSelected = true
                             artistView?.text = track.artist?.takeIf { it.isNotBlank() } ?: ""
-                            titleView?.alpha = if (track.isPlaying) 1f else 0.65f
-                            artistView?.alpha = if (track.isPlaying) 0.72f else 0.48f
-                            visualizerView?.isPlaying = track.isPlaying
+                            visualizerView?.setPlaying(track.isPlaying)
                             if (artworkChanged) {
-                                if (bitmap != null) applyCover(bitmap) else clearArtwork()
+                                if (bitmap != null) applyCover(bitmap) else clearArtwork(track.title)
                             }
                         }
                     }
@@ -143,10 +178,15 @@ class IslandOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (Settings.canDrawOverlays(this) && islandView == null) showIsland()
         if (!polling) {
             polling = true
             handler.post(pollTask)
+            handler.postDelayed(alternateTask, 2600L)
         }
         return START_STICKY
     }
@@ -157,6 +197,7 @@ class IslandOverlayService : Service() {
             val listener = ComponentName(this, MediaNotificationListener::class.java)
             val sessions = manager.getActiveSessions(listener)
             val controller = sessions.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING }
+                ?: sessions.firstOrNull()
                 ?: return null
             val metadata = controller.metadata ?: return null
             val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
@@ -166,22 +207,20 @@ class IslandOverlayService : Service() {
             val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            val artworkUri = metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)?.let(Uri::parse)
+                ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)?.let(Uri::parse)
             val state = controller.playbackState?.state
             IslandTrack(
                 title = title,
-                artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                artist = artist,
                 bitmap = bitmap,
                 imageUrl = null,
+                artworkUri = artworkUri,
                 isPlaying = state == android.media.session.PlaybackState.STATE_PLAYING,
-                sourceKey = "android:" + controller.packageName + ":" + title + ":" +
-                    (metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "") + ":" +
+                sourceKey = "android:" + controller.packageName + ":" + title + ":" + (artist ?: "") + ":" +
                     (metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "")
             )
-        } catch (_: SecurityException) {
-            null
-        } catch (_: Exception) {
-            null
-        }
+        } catch (_: SecurityException) { null } catch (_: Exception) { null }
     }
 
     private fun showIsland() {
@@ -190,64 +229,123 @@ class IslandOverlayService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), dp(6), dp(10), dp(6))
+            setPadding(dp(7), dp(5), dp(7), dp(5))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(29, 29, 34))
-                cornerRadius = dp(28).toFloat()
+                setColor(Color.BLACK)
+                cornerRadius = dp(30).toFloat()
                 setStroke(dp(1), Color.argb(45, 255, 255, 255))
             }
             elevation = dp(8).toFloat()
         }
         islandBackground = root.background as GradientDrawable
+
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val coverFrame = FrameLayout(this)
         val cover = ImageView(this).apply {
-            setBackgroundColor(Color.rgb(65, 65, 75))
+            setBackgroundColor(Color.rgb(55, 55, 68))
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "Portada del álbum"
         }
         coverView = cover
-        root.addView(cover, LinearLayout.LayoutParams(dp(30), dp(30)))
+        coverFrame.addView(cover, FrameLayout.LayoutParams(dp(31), dp(31)))
+        val placeholder = TextView(this).apply {
+            text = "♫"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(99, 73, 150), Color.rgb(35, 112, 120))).apply { cornerRadius = dp(8).toFloat() }
+        }
+        placeholderView = placeholder
+        coverFrame.addView(placeholder, FrameLayout.LayoutParams(dp(31), dp(31)))
+        left.addView(coverFrame, LinearLayout.LayoutParams(dp(31), dp(31)))
         val metadata = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), 0, dp(5), 0)
+            setPadding(dp(7), 0, 0, 0)
         }
         val title = TextView(this).apply {
             text = "Buscando música…"
             setTextColor(Color.WHITE)
-            textSize = 12f
+            textSize = 11f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+            marqueeRepeatLimit = -1
+            isSingleLine = true
+            isSelected = true
         }
         titleView = title
-        metadata.addView(title, LinearLayout.LayoutParams(dp(132), dp(18)))
+        metadata.addView(title, LinearLayout.LayoutParams(dp(88), dp(17)))
         val artist = TextView(this).apply {
-            text = ""
-            setTextColor(Color.WHITE)
-            textSize = 10f
+            text = " "
+            setTextColor(Color.LTGRAY)
+            textSize = 9f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         artistView = artist
-        metadata.addView(artist, LinearLayout.LayoutParams(dp(132), dp(15)))
-        root.addView(metadata, LinearLayout.LayoutParams(dp(137), dp(36)))
+        metadata.addView(artist, LinearLayout.LayoutParams(dp(88), dp(14)))
+        left.addView(metadata, LinearLayout.LayoutParams(dp(95), dp(34)))
+        root.addView(left, LinearLayout.LayoutParams(dp(126), dp(38)))
+
+        // Empty center slot aligns the black pill around the physical camera cutout.
+        root.addView(View(this), LinearLayout.LayoutParams(dp(34), dp(38)))
+
+        val rightSlot = FrameLayout(this)
+        val rightTitle = TextView(this).apply {
+            text = "Now Playing"
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            maxLines = 1
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+            marqueeRepeatLimit = -1
+            isSelected = true
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        rightSlot.addView(rightTitle, FrameLayout.LayoutParams(dp(76), dp(34), Gravity.CENTER_VERTICAL))
+        // Keep the right-side title synced and scrollable; it occupies the slot opposite the cover.
+        rightTitleView = rightTitle
         val visualizer = MiniVisualizer(this)
         visualizerView = visualizer
-        root.addView(visualizer, LinearLayout.LayoutParams(dp(20), dp(30)))
+        rightSlot.addView(visualizer, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
+        visualizer.visibility = View.INVISIBLE
+        root.addView(rightSlot, LinearLayout.LayoutParams(dp(78), dp(38)))
+
+        val close = TextView(this).apply {
+            text = "×"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(Color.argb(190, 255, 255, 255))
+            setOnClickListener { stopSelf() }
+            contentDescription = "Cerrar isla"
+        }
+        root.addView(close, LinearLayout.LayoutParams(dp(22), dp(34)))
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, dp(48),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(7)
+            y = dp(2)
         }
         try {
             windowManager?.addView(root, params)
             islandView = root
         } catch (_: Exception) { islandView = null }
     }
+
+    private var rightTitleView: TextView? = null
+
+    private fun loadArtworkUri(uri: Uri): Bitmap? = try {
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+    } catch (_: Exception) { null }
 
     private fun downloadCover(imageUrl: String): Bitmap? {
         val connection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
@@ -258,24 +356,24 @@ class IslandOverlayService : Service() {
         finally { connection.disconnect() }
     }
 
-    private fun clearArtwork() {
+    private fun clearArtwork(fallbackTitle: String? = null) {
         coverView?.setImageDrawable(null)
-        coverView?.setBackgroundColor(Color.rgb(65, 65, 75))
-        islandBackground?.setColor(Color.rgb(29, 29, 34))
-        islandView?.invalidate()
+        placeholderView?.visibility = View.VISIBLE
+        islandBackground?.setColor(Color.BLACK)
+        rightTitleView?.text = fallbackTitle ?: "Now Playing"
     }
 
     private fun applyCover(bitmap: Bitmap) {
         coverView?.setImageBitmap(bitmap)
+        placeholderView?.visibility = View.GONE
         val palette = Palette.from(bitmap).maximumColorCount(12).generate()
         val picked = palette.dominantSwatch?.rgb ?: palette.vibrantSwatch?.rgb ?: Color.rgb(48, 48, 58)
         val dark = Color.rgb(
-            (Color.red(picked) * 0.48f).toInt(),
-            (Color.green(picked) * 0.48f).toInt(),
-            (Color.blue(picked) * 0.48f).toInt()
+            (Color.red(picked) * 0.36f).toInt(),
+            (Color.green(picked) * 0.36f).toInt(),
+            (Color.blue(picked) * 0.36f).toInt()
         )
         islandBackground?.setColor(dark)
-        islandView?.invalidate()
     }
 
     private fun createNotificationChannel() {
@@ -298,6 +396,7 @@ class IslandOverlayService : Service() {
     override fun onDestroy() {
         polling = false
         handler.removeCallbacksAndMessages(null)
+        visualizerView?.setPlaying(false)
         islandView?.let { try { windowManager?.removeView(it) } catch (_: Exception) {} }
         islandView = null
         visualizerView = null
@@ -307,6 +406,7 @@ class IslandOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        const val ACTION_STOP = "com.aranita.nowplayingisland.STOP"
         private const val CHANNEL_ID = "nowplaying_island"
         private const val NOTIFICATION_ID = 93
         private const val POLL_INTERVAL_MS = 5_000L
