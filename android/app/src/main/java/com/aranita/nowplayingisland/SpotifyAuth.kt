@@ -10,7 +10,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-data class NowPlayingTrack(val title: String, val imageUrl: String?, val isPlaying: Boolean)
+data class NowPlayingTrack(val title: String, val artist: String?, val imageUrl: String?, val isPlaying: Boolean)
 
 class SpotifyAuth(context: Context) {
     private val prefs = context.getSharedPreferences("spotify_auth", Context.MODE_PRIVATE)
@@ -76,7 +76,9 @@ class SpotifyAuth(context: Context) {
         val images = album?.optJSONArray("images") ?: item.optJSONArray("images")
         val imageUrl = if (images != null && images.length() > 0)
             images.optJSONObject(0)?.optString("url")?.takeIf { it.startsWith("https://") } else null
-        return NowPlayingTrack(item.optString("name", "Spotify"), imageUrl, json.optBoolean("is_playing", false))
+        val artists = item.optJSONArray("artists")
+        val artist = if (artists != null) (0 until artists.length()).mapNotNull { artists.optJSONObject(it)?.optString("name") }.filter { it.isNotBlank() }.joinToString(", ") else null
+        return NowPlayingTrack(item.optString("name", "Spotify"), artist, imageUrl, json.optBoolean("is_playing", false))
     }
 
     private fun getPlayback(token: String): Pair<Int, String> {
