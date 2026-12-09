@@ -1330,8 +1330,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
       const live = { id:String(cur.id), title:cur.title, artist:cur.artist, image:cur.img, playing:cur.playing, updatedAt:Date.now() };
       const signature = [live.id,live.title,live.artist,live.image,live.playing].join('|');
       if (signature !== liveTrackSignature || Date.now()-liveTrackWriteAt >= 2500) {
-        localStorage.setItem(LIVE_KEY, JSON.stringify(live));
         publishPlaybackEvent('live-track', live);
+        try { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); }
+        catch (e) { console.warn('[NowPlaying] No se pudo guardar la canción actual; se mantiene el canal en vivo:', e); }
         liveTrackSignature=signature; liveTrackWriteAt=Date.now();
       }
     } catch(e) {}
