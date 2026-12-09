@@ -58,11 +58,36 @@ const ACCENT_WORKER_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
 $d='HKCU:\Software\Microsoft\Windows\DWM'; $p='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $e='HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent'; $c='HKCU:\Control Panel\Desktop'
 foreach($k in @($d,$p,$e)){ if(!(Test-Path $k)){ New-Item -Path $k -Force | Out-Null } }
 Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NpThemeBroadcast{[DllImport("user32.dll",SetLastError=true,CharSet=CharSet.Auto)]public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,UIntPtr wParam,string lParam,uint flags,uint timeout,out UIntPtr result);[DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]public static extern IntPtr FindWindow(string lpClassName,string lpWindowName);}'
+# SetUserColorPreference (uxtheme.dll, ordinal 122, API interna): es la que usa Configuración y deja al sistema,
+# la barra de tareas y Edge con el mismo color. Si no existe o falla, se usa el Registro como antes.
+$npUx = $true
+try {
+  Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;[StructLayout(LayoutKind.Sequential)]public struct NpPref{public uint crStartColor;public uint crAccentColor;}public static class NpUx{[DllImport("uxtheme.dll",EntryPoint="#122")]public static extern int SetUserColorPreference(ref NpPref p,[MarshalAs(UnmanagedType.Bool)]bool force);}'
+} catch { $npUx = $false }
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $req = ConvertFrom-Json -InputObject $line
     $v = [uint32]$req.value
+    $ux = 'registry'
+    $taskbarSent = [IntPtr]::Zero
+    $broadcastSent = [IntPtr]::Zero
+    $taskbarError = 0
+    $broadcastError = 0
+    $taskbarAttempts = 0
+    if ($npUx) {
+      try {
+        New-ItemProperty -LiteralPath $d -Name ColorPrevalence -PropertyType DWord -Force -Value 1 | Out-Null
+        New-ItemProperty -LiteralPath $p -Name ColorPrevalence -PropertyType DWord -Force -Value 1 | Out-Null
+        if ($req.autoOff) { New-ItemProperty -LiteralPath $c -Name AutoColorization -PropertyType DWord -Force -Value ([uint32]0) | Out-Null }
+        $pref = New-Object NpPref
+        $pref.crStartColor = $v
+        $pref.crAccentColor = $v
+        $hr = [NpUx]::SetUserColorPreference([ref]$pref, $true)
+        if ($hr -eq 0) { $ux = 'uxtheme' }
+      } catch { $ux = 'registry' }
+    }
+    if ($ux -ne 'uxtheme') {
     New-ItemProperty -LiteralPath $d -Name AccentColor -PropertyType DWord -Force -Value $v | Out-Null
     New-ItemProperty -LiteralPath $d -Name AccentColorMenu -PropertyType DWord -Force -Value $v | Out-Null
     New-ItemProperty -LiteralPath $d -Name ColorPrevalence -PropertyType DWord -Force -Value 1 | Out-Null
@@ -95,8 +120,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     $broadcastSent = [NpThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 500, [ref]$r)
     $broadcastError = 0
     if ($broadcastSent -eq [IntPtr]::Zero) { $broadcastError = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
+    }
     $sw.Stop()
-    [Console]::Out.WriteLine('OK|' + $req.id + '|' + $sw.ElapsedMilliseconds + '|' + $taskbarSent.ToInt64() + '|' + $broadcastSent.ToInt64() + '|' + $taskbarError + '|' + $broadcastError + '|' + $taskbarAttempts)
+    [Console]::Out.WriteLine('OK|' + $req.id + '|' + $sw.ElapsedMilliseconds + '|' + $taskbarSent.ToInt64() + '|' + $broadcastSent.ToInt64() + '|' + $taskbarError + '|' + $broadcastError + '|' + $taskbarAttempts + '|' + $ux)
   } catch {
     [Console]::Out.WriteLine('ERR|' + $req.id + '|' + ($_.Exception.Message -replace '[\r\n]+', ' '))
   }
@@ -138,7 +164,7 @@ function ensureAccentWorker() {
       if (!pending) continue;
       clearTimeout(pending.timer);
       accentPending.delete(parts[1]);
-      if (parts[0] === 'OK') { accentWarm = true; pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null, taskbarAttempts: Number(parts[7]) || 1 }); }
+      if (parts[0] === 'OK') { accentWarm = true; pending.resolve({ durationMs: Number(parts[2]) || null, taskbarResult: parts[3] || null, broadcastResult: parts[4] || null, taskbarError: parts[5] || null, broadcastError: parts[6] || null, taskbarAttempts: Number(parts[7]) || 1, colorApi: parts[8] || 'registry' }); }
       else pending.reject(new Error(parts.slice(2).join('|') || 'Error escribiendo el acento.'));
     }
   });
@@ -190,7 +216,7 @@ async function applyWindowsAccent(hex) {
     await runAccentPowerShell(script);
   }
   cfg.windowsAccentLast = '#'+raw.toUpperCase(); save();
-  return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, taskbarError: workerResult?.taskbarError || null, broadcastError: workerResult?.broadcastError || null, taskbarAttempts: workerResult?.taskbarAttempts || null, totalMs: Date.now() - startedAt };
+  return { method, workerDurationMs: workerResult?.durationMs || null, taskbarResult: workerResult?.taskbarResult || null, broadcastResult: workerResult?.broadcastResult || null, taskbarError: workerResult?.taskbarError || null, broadcastError: workerResult?.broadcastError || null, colorApi: workerResult?.colorApi || null, taskbarAttempts: workerResult?.taskbarAttempts || null, totalMs: Date.now() - startedAt };
 }
 // Windows puede tardar varios segundos en aplicar el acento. Serializamos los cambios
 // y conservamos solamente el mÃ¡s reciente pendiente para que una canciÃ³n vieja
@@ -497,8 +523,8 @@ ipcMain.handle('np:windows-accent', async (e, hex, requestId) => {
   try {
     const accentResult = await queueWindowsAccent(String(hex || ''), requestId);
     if (accentResult && accentResult.superseded) return { ok: true, superseded: true };
-    const taskbarFailed = accentResult.taskbarResult === '0';
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: taskbarFailed ? 'accent-taskbar-failed' : 'accent-written', hex: String(hex || ''), method: accentResult.method, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\\n', 'utf8'); } catch (error) {}
+    const taskbarFailed = accentResult.colorApi !== 'uxtheme' && accentResult.taskbarResult === '0';
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'color-debug.log'), JSON.stringify({ time: new Date().toISOString(), source: 'main', stage: taskbarFailed ? 'accent-taskbar-failed' : 'accent-written', hex: String(hex || ''), method: accentResult.method, colorApi: accentResult.colorApi, workerDurationMs: accentResult.workerDurationMs, taskbarResult: accentResult.taskbarResult, broadcastResult: accentResult.broadcastResult, taskbarError: accentResult.taskbarError, broadcastError: accentResult.broadcastError, taskbarAttempts: accentResult.taskbarAttempts, totalMs: accentResult.totalMs }) + '\\n', 'utf8'); } catch (error) {}
     if (taskbarFailed) return { ok: false, error: 'La barra de tareas no respondiÃ³ despuÃ©s de 3 intentos.', taskbarAttempts: accentResult.taskbarAttempts, taskbarError: accentResult.taskbarError };
     return { ok: true };
   } catch (error) {
