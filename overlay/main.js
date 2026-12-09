@@ -453,7 +453,10 @@ ipcMain.handle('np:rgb:list', async e => {
 });
 ipcMain.handle('np:rgb:test', async (e, hex) => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
-  return applyG203Color(hex);
+  lastRgbPalette = null;
+  const result = await applyG203Color(hex);
+  if (result.ok) lastRgbHex = String(hex);
+  return result;
 });
 ipcMain.handle('np:rgb:lamp-details', async e => {
   if (!rgbTestWin || rgbTestWin.isDestroyed() || e.sender !== rgbTestWin.webContents) return { ok: false, error: 'Solicitud no permitida.' };
