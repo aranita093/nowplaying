@@ -19,6 +19,37 @@ button.action{border:1px solid #343c49;background:#252b35;color:#f4f6f8;padding:
 .footer{color:#68717e;text-align:center;font-size:10px;margin-top:18px}
 @media(max-width:760px){.shell{padding:20px 14px}.grid{grid-template-columns:1fr 1fr}.hero{padding:19px}.hero h2{font-size:22px}}
 @media(max-width:520px){.grid{grid-template-columns:1fr}.version{display:none}.hero{align-items:flex-start}.pulse{display:none}}
+
+/* NowPlaying identity refresh — editorial music console, not a generic dashboard */
+:root{--bg:#08090e;--panel:#11141d;--panel2:#171b27;--line:#292d3b;--muted:#969caf;--text:#f5f3fa;--green:#c5ff5c;--accent:#c5ff5c;--violet:#9b7bff}
+body{background:radial-gradient(ellipse at 12% -10%,#272044 0,transparent 42%),radial-gradient(ellipse at 100% 30%,#152b29 0,transparent 38%),#08090e;font-family:Inter,"Segoe UI",sans-serif}
+.shell{max-width:1180px;padding:30px 34px 42px}
+.top{margin-bottom:26px}
+.logo{border-radius:15px;background:linear-gradient(145deg,#d7ff83,#93d93c);color:#141b0b;box-shadow:0 8px 30px #c5ff5c22;font-size:24px}
+.eyebrow{color:var(--green);letter-spacing:.19em}
+h1{font-size:27px;letter-spacing:-.055em}
+.version{padding:8px 12px;border:1px solid #ffffff12;background:#ffffff08;border-radius:999px}
+.tabs{background:#0e1018;border:1px solid #292d3b;border-radius:14px;padding:4px;gap:4px}
+.tab{border-radius:10px;padding:11px 17px;color:#9da3b4}
+.tab.active{background:linear-gradient(135deg,#29243d,#202b28);color:#f8f8fb;box-shadow:inset 0 0 0 1px #c5ff5c30}
+.hero{position:relative;overflow:hidden;border-radius:24px;padding:30px 32px;background:linear-gradient(115deg,#211c34 0%,#171c29 55%,#13221f 100%);border-color:#ffffff18;box-shadow:0 18px 50px #0005}
+.hero:after{content:"";position:absolute;width:250px;height:250px;right:7%;top:-135px;border:1px solid #c5ff5c33;border-radius:50%;box-shadow:0 0 0 24px #c5ff5c08,0 0 0 54px #c5ff5c06}
+.hero h2{font-size:clamp(27px,4vw,36px);letter-spacing:-.06em}
+.hero p{color:#c2c3d0}
+.pulse{z-index:1;width:68px;height:68px;border-radius:22px;background:#c5ff5c12;border:1px solid #c5ff5c55;color:var(--green);font-size:29px;box-shadow:0 0 42px #c5ff5c16}
+.grid{gap:14px}
+.card{position:relative;background:linear-gradient(145deg,#171a25,#10131b);border-color:#ffffff12;border-radius:19px;box-shadow:0 10px 30px #0002;transition:transform .18s,border-color .18s}
+.card:hover{transform:translateY(-2px);border-color:#c5ff5c45}
+.card h3{letter-spacing:-.02em;font-size:14px}
+.card p{color:#a8adbd}
+button.action{border-color:#36394a;background:#242838;border-radius:10px;padding:11px 15px}
+button.action:hover{background:#30364a;border-color:#65617f}
+button.primary{background:var(--green);border-color:var(--green);color:#151a0d;box-shadow:0 5px 20px #c5ff5c20}
+.row{border-color:#ffffff12}
+.status{color:#b9becc}
+.frame{border-color:#ffffff16;background:#0b0d14;border-radius:19px}
+.footer{color:#656b7b;letter-spacing:.025em}
+@media(max-width:760px){.shell{padding:20px 14px 30px}.hero{padding:22px}}
 </style></head><body><main class="shell">
 <header class="top"><div class="brand"><div class="logo">N</div><div><div class="eyebrow">Tu espacio musical</div><h1>Centro de control</h1></div></div><div class="version" id="version">NowPlaying</div></header>
 <nav class="tabs" aria-label="Secciones"><button class="tab active" data-tab="home">Inicio</button><button class="tab" data-tab="xp">NowPlaying XP</button><button class="tab" data-tab="personal">Personalización</button><button class="tab" data-tab="system">Sistema</button></nav>
