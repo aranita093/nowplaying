@@ -146,7 +146,6 @@ class IslandOverlayService : Service() {
                     handler.post {
                         if (track == null) {
                             titleView?.text = "Esperando música"
-                            rightTitleView?.text = "Esperando música"
                             artistView?.text = "Reproducí algo para empezar"
                             visualizerView?.setPlaying(false)
                             if (lastArtworkKey != null) {
@@ -156,7 +155,6 @@ class IslandOverlayService : Service() {
                         } else {
                             titleView?.text = track.title
                             titleView?.isSelected = true
-                            rightTitleView?.text = track.title
                             artistView?.text = track.artist?.takeIf { it.isNotBlank() } ?: ""
                             visualizerView?.setPlaying(track.isPlaying)
                             if (artworkChanged) {
@@ -324,7 +322,6 @@ class IslandOverlayService : Service() {
         } catch (_: Exception) { islandView = null }
     }
 
-    private var rightTitleView: TextView? = null
 
     private fun loadArtworkUri(uri: Uri): Bitmap? = try {
         contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
@@ -343,7 +340,7 @@ class IslandOverlayService : Service() {
         coverView?.setImageDrawable(null)
         placeholderView?.visibility = View.VISIBLE
         islandBackground?.setColor(Color.BLACK)
-        rightTitleView?.text = fallbackTitle ?: "Now Playing"
+        titleView?.text = fallbackTitle ?: "Now Playing"
     }
 
     private fun applyCover(bitmap: Bitmap) {
