@@ -241,7 +241,7 @@ class IslandOverlayService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+            setPadding(dp(5), dp(5), dp(5), dp(5))
             background = GradientDrawable().apply {
                 setColor(Color.BLACK)
                 cornerRadius = dp(30).toFloat()
@@ -258,7 +258,7 @@ class IslandOverlayService : Service() {
             contentDescription = "Portada del álbum"
         }
         coverView = cover
-        leftArea.addView(cover, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER_VERTICAL or Gravity.RIGHT))
+        leftArea.addView(cover, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER_VERTICAL or Gravity.RIGHT))
         val placeholder = TextView(this).apply {
             text = "♫"
             textSize = 20f
@@ -268,8 +268,8 @@ class IslandOverlayService : Service() {
                 intArrayOf(Color.rgb(99, 73, 150), Color.rgb(35, 112, 120))).apply { cornerRadius = dp(9).toFloat() }
         }
         placeholderView = placeholder
-        leftArea.addView(placeholder, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER_VERTICAL or Gravity.RIGHT))
-        root.addView(leftArea, LinearLayout.LayoutParams(dp(62), dp(38)))
+        leftArea.addView(placeholder, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER_VERTICAL or Gravity.RIGHT))
+        root.addView(leftArea, LinearLayout.LayoutParams(dp(42), dp(34)))
 
         // Measure the actual camera cutout instead of assuming a fixed gap.
         val cutoutWidthPx = try {
@@ -298,7 +298,7 @@ class IslandOverlayService : Service() {
             isSelected = true
         }
         titleView = title
-        metadata.addView(title, LinearLayout.LayoutParams(dp(82), dp(17)))
+        metadata.addView(title, LinearLayout.LayoutParams(dp(74), dp(16)))
         val artist = TextView(this).apply {
             text = " "
             setTextColor(Color.LTGRAY)
@@ -307,12 +307,12 @@ class IslandOverlayService : Service() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         artistView = artist
-        metadata.addView(artist, LinearLayout.LayoutParams(dp(82), dp(14)))
-        rightSlot.addView(metadata, FrameLayout.LayoutParams(dp(82), dp(34), Gravity.CENTER_VERTICAL or Gravity.LEFT))
+        metadata.addView(artist, LinearLayout.LayoutParams(dp(74), dp(13)))
+        rightSlot.addView(metadata, FrameLayout.LayoutParams(dp(74), dp(32), Gravity.CENTER_VERTICAL or Gravity.LEFT))
 
         val visualizer = MiniVisualizer(this)
         visualizerView = visualizer
-        rightSlot.addView(visualizer, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
+        rightSlot.addView(visualizer, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
         visualizer.visibility = View.INVISIBLE
 
         val close = TextView(this).apply {
@@ -323,11 +323,11 @@ class IslandOverlayService : Service() {
             setOnClickListener { stopSelf() }
             contentDescription = "Cerrar isla"
         }
-        rightSlot.addView(close, FrameLayout.LayoutParams(dp(18), dp(34), Gravity.RIGHT or Gravity.CENTER_VERTICAL))
-        root.addView(rightSlot, LinearLayout.LayoutParams(dp(104), dp(38)))
+        rightSlot.addView(close, FrameLayout.LayoutParams(dp(16), dp(32), Gravity.RIGHT or Gravity.CENTER_VERTICAL))
+        root.addView(rightSlot, LinearLayout.LayoutParams(dp(96), dp(34)))
 
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, dp(44),
+            WindowManager.LayoutParams.WRAP_CONTENT, dp(40),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
