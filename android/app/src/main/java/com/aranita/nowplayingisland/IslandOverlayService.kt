@@ -19,6 +19,7 @@ import android.media.session.MediaSessionManager
 import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
+import android.os.Build
 import android.os.Looper
 import android.provider.Settings
 import android.view.Choreographer
@@ -114,10 +115,21 @@ class IslandOverlayService : Service() {
     private val alternateTask = object : Runnable {
         override fun run() {
             showVisualizer = !showVisualizer
-            titleView?.visibility = if (showVisualizer) View.INVISIBLE else View.VISIBLE
-            artistView?.visibility = if (showVisualizer) View.INVISIBLE else View.VISIBLE
-            visualizerView?.visibility = if (showVisualizer) View.VISIBLE else View.INVISIBLE
-            handler.postDelayed(this, 2600L)
+            val incoming = if (showVisualizer) visualizerView else titleView
+            val outgoing = if (showVisualizer) titleView else visualizerView
+            if (!showVisualizer) artistView?.visibility = View.VISIBLE
+            incoming?.apply {
+                alpha = 0f
+                visibility = View.VISIBLE
+                animate().alpha(1f).setDuration(320L).start()
+            }
+            outgoing?.animate()?.alpha(0f)?.setDuration(320L)?.withEndAction {
+                outgoing.visibility = View.INVISIBLE
+            }?.start()
+            if (showVisualizer) artistView?.animate()?.alpha(0f)?.setDuration(220L)?.withEndAction {
+                artistView?.visibility = View.INVISIBLE
+            }?.start()
+            handler.postDelayed(this, 5600L)
         }
     }
 
@@ -186,7 +198,7 @@ class IslandOverlayService : Service() {
         if (!polling) {
             polling = true
             handler.post(pollTask)
-            handler.postDelayed(alternateTask, 2600L)
+            handler.postDelayed(alternateTask, 5600L)
         }
         return START_STICKY
     }
@@ -257,10 +269,17 @@ class IslandOverlayService : Service() {
         }
         placeholderView = placeholder
         leftArea.addView(placeholder, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER_VERTICAL or Gravity.RIGHT))
-        root.addView(leftArea, LinearLayout.LayoutParams(dp(120), dp(38)))
+        root.addView(leftArea, LinearLayout.LayoutParams(dp(62), dp(38)))
 
-        // The central empty area is deliberately aligned with the front camera.
-        root.addView(View(this), LinearLayout.LayoutParams(dp(34), dp(38)))
+        // Measure the actual camera cutout instead of assuming a fixed gap.
+        val cutoutWidthPx = try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                windowManager?.currentWindowMetrics?.windowInsets?.displayCutout?.boundingRects
+                    ?.maxOfOrNull { it.width() } ?: 0
+            } else 0
+        } catch (_: Exception) { 0 }
+        val centerGapDp = maxOf(30, (cutoutWidthPx / resources.displayMetrics.density).toInt() + 8)
+        root.addView(View(this), LinearLayout.LayoutParams(dp(centerGapDp), dp(38)))
 
         val rightSlot = FrameLayout(this)
         val metadata = LinearLayout(this).apply {
@@ -279,7 +298,7 @@ class IslandOverlayService : Service() {
             isSelected = true
         }
         titleView = title
-        metadata.addView(title, LinearLayout.LayoutParams(dp(112), dp(17)))
+        metadata.addView(title, LinearLayout.LayoutParams(dp(82), dp(17)))
         val artist = TextView(this).apply {
             text = " "
             setTextColor(Color.LTGRAY)
@@ -288,8 +307,8 @@ class IslandOverlayService : Service() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         artistView = artist
-        metadata.addView(artist, LinearLayout.LayoutParams(dp(112), dp(14)))
-        rightSlot.addView(metadata, FrameLayout.LayoutParams(dp(112), dp(34), Gravity.CENTER_VERTICAL or Gravity.LEFT))
+        metadata.addView(artist, LinearLayout.LayoutParams(dp(82), dp(14)))
+        rightSlot.addView(metadata, FrameLayout.LayoutParams(dp(82), dp(34), Gravity.CENTER_VERTICAL or Gravity.LEFT))
 
         val visualizer = MiniVisualizer(this)
         visualizerView = visualizer
@@ -305,16 +324,27 @@ class IslandOverlayService : Service() {
             contentDescription = "Cerrar isla"
         }
         rightSlot.addView(close, FrameLayout.LayoutParams(dp(18), dp(34), Gravity.RIGHT or Gravity.CENTER_VERTICAL))
-        root.addView(rightSlot, LinearLayout.LayoutParams(dp(120), dp(38)))
+        root.addView(rightSlot, LinearLayout.LayoutParams(dp(104), dp(38)))
 
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, dp(48),
+            WindowManager.LayoutParams.WRAP_CONTENT, dp(44),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(2)
+            y = 0
+            if (Build.VERSION.SDK_INT >= 30) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                val bounds = windowManager?.currentWindowMetrics?.windowInsets?.displayCutout?.boundingRects.orEmpty()
+                val cutout = bounds.maxByOrNull { it.width() }
+                if (cutout != null) {
+                    val screenCenter = resources.displayMetrics.widthPixels / 2
+                    x = cutout.centerX() - screenCenter
+                }
+            } else if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
         try {
             windowManager?.addView(root, params)
