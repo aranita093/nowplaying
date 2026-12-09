@@ -1,4 +1,5 @@
 name: Build G203 cover palette MSIX + EXE installer
+# Rebuild trigger for latest playback/Xp bridge test commit.
 
 on:
   workflow_dispatch:
