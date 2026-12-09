@@ -56,7 +56,12 @@ jobs:
         run: gradle assembleRelease
       - name: Verify APK signature
         run: |
-          apksigner verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::Android apksigner tool was not found."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
       - name: Prepare APK with stable filename
         run: cp android/app/build/outputs/apk/release/app-release.apk NowPlaying-Island.apk
       - name: Publish direct APK download
