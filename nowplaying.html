@@ -931,6 +931,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
           }
           if (result && result.ok) {
             rgbLastHex = hex;
+            rgbLastPaletteKey = null;
             colorDiagnostic('rgb-ok', { hex, attempt, device: result.device || '' });
             return result;
           }
