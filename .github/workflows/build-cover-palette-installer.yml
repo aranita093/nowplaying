@@ -1,0 +1,126 @@
+name: Build G203 cover palette MSIX + EXE installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/cover-palette-g203-uxtheme
+    paths:
+      - 'nowplaying.html'
+      - 'overlay/**'
+      - 'installer/**'
+      - '.github/workflows/build-cover-palette-installer.yml'
+
+concurrency:
+  group: nowplaying-rgb-v3-msix-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-msix-and-installer:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set build version
+        shell: pwsh
+        run: |
+          $env:APP_VERSION = "1.0.69"
+          "APP_VERSION=$env:APP_VERSION" >> $env:GITHUB_ENV
+          npm --prefix overlay version "$env:APP_VERSION" --no-git-tag-version
+
+      - name: Install Node dependencies
+        working-directory: overlay
+        run: npm install --no-audit --no-fund
+
+      - name: Configure MSVC build environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build native Windows Dynamic Lighting bridge
+        working-directory: overlay
+        run: npm run build:native
+
+      - name: Create temporary test signing certificate
+        shell: pwsh
+        run: |
+          $password = "np-rgb-v3-${{ github.run_id }}-${{ github.run_attempt }}"
+          $securePassword = ConvertTo-SecureString -String $password -Force -AsPlainText
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Aranita093" -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyUsage DigitalSignature -FriendlyName "NowPlaying RGB v3 test" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
+          $pfx = Join-Path $env:RUNNER_TEMP "NowPlaying-RGB-v3.pfx"
+          $cer = Join-Path $env:GITHUB_WORKSPACE "NowPlaying-LampArray-Test.cer"
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $securePassword | Out-Null
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          "PFX_PASSWORD=$password" >> $env:GITHUB_ENV
+
+      - name: Build MSIX package
+        working-directory: overlay
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:appx
+
+      - name: Sign and rename package to MSIX
+        shell: pwsh
+        run: |
+          $appx = Get-ChildItem "overlay/dist" -Filter "*.appx" | Select-Object -First 1
+          if (-not $appx) { throw "electron-builder did not produce an APPX package." }
+          $pfx = Join-Path $env:RUNNER_TEMP "NowPlaying-RGB-v3.pfx"
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "Windows SDK SignTool not found." }
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD $appx.FullName
+          if ($LASTEXITCODE -ne 0) { throw "SignTool failed with exit code $LASTEXITCODE." }
+          $msix = [System.IO.Path]::ChangeExtension($appx.FullName, ".msix")
+          Move-Item -LiteralPath $appx.FullName -Destination $msix
+          Get-FileHash $msix -Algorithm SHA256 | Format-List
+          "MSIX_PATH=$msix" >> $env:GITHUB_ENV
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Locate Inno Setup compiler
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($iscc) {
+            $isccPath = $iscc.Source
+          } else {
+            $roots = @(
+              "${env:ProgramFiles(x86)}\\Inno Setup 6",
+              "${env:ProgramFiles}\\Inno Setup 6",
+              "${env:ProgramData}\\chocolatey\\lib\\innosetup"
+            )
+            $found = $null
+            foreach ($root in $roots) {
+              if (Test-Path $root) {
+                $found = Get-ChildItem $root -Filter "ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($found) { break }
+              }
+            }
+            if (-not $found) { throw "Inno Setup is installed by Chocolatey but ISCC.exe was not found in the known install folders." }
+            $isccPath = $found.FullName
+          }
+          "ISCC_PATH=$isccPath" >> $env:GITHUB_ENV
+
+      - name: Build EXE installer that installs the MSIX
+        shell: pwsh
+        run: |
+          & $env:ISCC_PATH "installer\NowPlaying-MSIX-Installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NowPlaying-G203-Cover-Palette-Installer
+          path: |
+            overlay/dist/*.msix
+            overlay/dist-installer/*.exe
+            NowPlaying-LampArray-Test.cer
+          if-no-files-found: error
+          retention-days: 14

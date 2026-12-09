@@ -1,0 +1,78 @@
+name: Build LampArray MSIX test
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - diagnostic/lamp-array-msix-logging
+      - diagnostic/lamp-array-v3
+      - diagnostic/lamp-array-v4
+      - feature/cover-palette-g203
+    paths:
+      - 'overlay/**'
+      - '.github/workflows/build-lamparray-msix.yml'
+
+concurrency:
+  group: lamparray-msix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-msix-test:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        working-directory: overlay
+        run: npm install --no-audit --no-fund
+      - name: Configure MSVC build environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build native LampArray bridge
+        working-directory: overlay
+        run: npm run build:native
+      - name: Prepare persistent signing certificate
+        shell: pwsh
+        env:
+          SIGNING_CERT_BASE64: ${{ secrets.NOWPLAYING_SIGNING_PFX_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.NOWPLAYING_SIGNING_PFX_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PASSWORD)) {
+            throw "Missing repository secrets: NOWPLAYING_SIGNING_PFX_BASE64 and/or NOWPLAYING_SIGNING_PFX_PASSWORD."
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "NowPlaying-Persistent-Signing.pfx"
+          $cer = Join-Path $env:GITHUB_WORKSPACE "NowPlaying-Persistent-Signing.cer"
+          $bytes = [Convert]::FromBase64String($env:SIGNING_CERT_BASE64)
+          [IO.File]::WriteAllBytes($pfx, $bytes)
+          $securePassword = ConvertTo-SecureString -String $env:SIGNING_CERT_PASSWORD -Force -AsPlainText
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation "Cert:\\CurrentUser\\My" -Password $securePassword
+          if (-not $cert) { throw "Could not import the persistent signing certificate." }
+          Export-Certificate -Cert $cert[0] -FilePath $cer | Out-Null
+          Write-Host "Persistent signing certificate loaded. Thumbprint: $($cert[0].Thumbprint)"
+      - name: Build AppX package
+        working-directory: overlay
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:appx
+      - name: Sign AppX with Windows SDK SignTool
+        shell: pwsh
+        env:
+          SIGNING_CERT_PASSWORD: ${{ secrets.NOWPLAYING_SIGNING_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "NowPlaying-Persistent-Signing.pfx"
+          $appx = Join-Path $env:GITHUB_WORKSPACE "overlay/dist/NowPlayingOverlay-LampArray-1.0.1.appx"
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\\Windows Kits\\10\\bin\\*\\x64\\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "Windows SDK SignTool not found." }
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD $appx
+          if ($LASTEXITCODE -ne 0) { throw "Windows SDK SignTool failed with exit code $LASTEXITCODE" }
+          Get-FileHash $appx -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NowPlaying-LampArray-MSIX-test
+          path: |
+            overlay/dist/*.appx
+            NowPlaying-Persistent-Signing.cer
+          if-no-files-found: error
+          retention-days: 14

@@ -1,16 +1,21 @@
 {
   "name": "nowplaying-overlay",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Overlay de Now Playing para Spotify con actualizaciones automáticas",
   "author": "El pibe aranita",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish never"
+    "dist": "electron-builder --win --publish never",
+    "dist:appx": "electron-builder --win appx --x64 --publish never",
+    "build:native": "node-gyp rebuild --target=33.2.1 --dist-url=https://electronjs.org/headers --arch=x64 && node -e \"require('fs').copyFileSync('build/Release/lamp_array.node','lamp_array.node')\"",
+    "install": "node -e \"console.log('Native addon is built explicitly by build:native')\""
   },
   "devDependencies": {
     "electron": "^33.2.1",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "node-addon-api": "^8.3.1",
+    "node-gyp": "^11.0.0"
   },
   "build": {
     "appId": "com.elpibearanita.nowplaying",
@@ -25,7 +30,8 @@
       "icon.png",
       "rgb-sync.js",
       "rgb-test.html",
-      "control-center.html"
+      "control-center.html",
+      "lamp_array.node"
     ],
     "win": {
       "target": [
@@ -49,7 +55,31 @@
     ],
     "portable": {
       "artifactName": "${productName}.${version}.${ext}"
-    }
+    },
+    "appx": {
+      "identityName": "Aranita093.NowPlayingOverlay.LampArrayTest",
+      "applicationId": "NowPlayingOverlay",
+      "publisher": "CN=Aranita093",
+      "publisherDisplayName": "Aranita093",
+      "displayName": "NowPlaying LampArray Test",
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.22631.0",
+      "artifactName": "NowPlayingOverlay-LampArray-${version}.${ext}"
+    },
+    "appxManifestCreated": "scripts/inject-lamparray-extension.js",
+    "extraFiles": [
+      {
+        "from": "public",
+        "to": "public",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "npmRebuild": false,
+    "asarUnpack": [
+      "lamp_array.node"
+    ]
   },
   "dependencies": {
     "electron-updater": "^6.6.2"
