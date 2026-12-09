@@ -382,8 +382,16 @@ function openXpCenter() {
   xpWin.on('closed', () => { xpWin = null; });
 }
 
-function openControlCenter() {
-  if (hubWin && !hubWin.isDestroyed()) { hubWin.show(); hubWin.focus(); return; }
+function openControlCenter(targetTab = 'home') {
+  const navigate = () => {
+    if (hubWin && !hubWin.isDestroyed() && targetTab) hubWin.webContents.send('np:hub:navigate', targetTab);
+  };
+  if (hubWin && !hubWin.isDestroyed()) {
+    hubWin.show(); hubWin.focus();
+    if (hubWin.webContents.isLoading()) hubWin.webContents.once('did-finish-load', navigate);
+    else navigate();
+    return;
+  }
   hubWin = new BrowserWindow({
     width: 1040, height: 760, minWidth: 760, minHeight: 600,
     autoHideMenuBar: true, title: 'NowPlaying â€” Centro de control',
@@ -391,6 +399,7 @@ function openControlCenter() {
     webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   hubWin.loadFile(path.join(__dirname, 'control-center.html'));
+  hubWin.webContents.once('did-finish-load', navigate);
   hubWin.once('ready-to-show', () => { if (hubWin && !hubWin.isDestroyed()) hubWin.show(); });
   hubWin.on('closed', () => { hubWin = null; });
 }
@@ -810,12 +819,24 @@ function configureAutoUpdater() {
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }));
   tray.setToolTip('NowPlaying');
-  const toggle = () => { if (win) { if (win.isVisible()) win.hide(); else win.showInactive(); } };
-  // Tanto el clic normal como el derecho llevan al Centro de control.
-  // El doble clic conserva el acceso rÃ¡pido para mostrar/ocultar el overlay.
+  const toggleOverlay = () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isVisible()) win.hide(); else win.showInactive();
+  };
   tray.on('click', openControlCenter);
-  tray.on('right-click', openControlCenter);
-  tray.on('double-click', toggle);
+  tray.on('right-click', () => {
+    const menu = Menu.buildFromTemplate([
+      { label: 'Inicio', click: () => openControlCenter('home') },
+      { label: 'Opciones', click: openSettings },
+      { label: 'Personalización', click: () => openControlCenter('personal') },
+      { type: 'separator' },
+      { label: win && !win.isDestroyed() && win.isVisible() ? 'Ocultar reproductor' : 'Mostrar reproductor', click: toggleOverlay },
+      { type: 'separator' },
+      { label: 'Salir', click: () => app.quit() }
+    ]);
+    menu.popup({ tray });
+  });
+  tray.on('double-click', toggleOverlay);
 }
 
 /* ---------- RecuperaciÃ³n RGB al reanudar Windows ---------- */
