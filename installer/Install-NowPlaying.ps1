@@ -13,8 +13,8 @@ try {
     throw "No se encontró el certificado de prueba: $CertificatePath"
   }
 
-  $certificate = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($CertificatePath)
-  $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('TrustedPeople', 'LocalMachine')
+  $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($CertificatePath)
+  $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPeople', 'LocalMachine')
   $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
   try {
     $alreadyTrusted = $false
