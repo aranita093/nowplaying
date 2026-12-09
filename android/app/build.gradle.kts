@@ -15,10 +15,11 @@ android {
     }
     signingConfigs {
         create("release") {
-            storeFile = file("build/nowplaying-release.jks")
-            storePassword = System.getenv("NP_SIGNING_PASSWORD") ?: ""
-            keyAlias = "nowplaying-release"
-            keyPassword = System.getenv("NP_SIGNING_PASSWORD") ?: ""
+            storeFile = file("build/nowplaying-release.pfx")
+            storeType = "pkcs12"
+            storePassword = System.getenv("NOWPLAYING_SIGNING_PFX_PASSWORD") ?: ""
+            keyAlias = System.getenv("NP_SIGNING_ALIAS") ?: ""
+            keyPassword = System.getenv("NOWPLAYING_SIGNING_PFX_PASSWORD") ?: ""
         }
     }
     buildTypes {
