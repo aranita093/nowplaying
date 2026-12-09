@@ -33,7 +33,7 @@ jobs:
         run: |
           $env:APP_VERSION = "1.0.70"
           "APP_VERSION=$env:APP_VERSION" >> $env:GITHUB_ENV
-          npm --prefix overlay version "$env:APP_VERSION" --no-git-tag-version
+          npm --prefix overlay version "$env:APP_VERSION" --no-git-tag-version --allow-same-version
 
       - name: Install Node dependencies
         working-directory: overlay
