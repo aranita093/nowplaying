@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,6 +12,8 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -25,6 +28,14 @@ import androidx.palette.graphics.Palette
 import java.net.HttpURLConnection
 import java.net.URL
 
+private data class IslandTrack(
+    val title: String,
+    val bitmap: Bitmap?,
+    val imageUrl: String?,
+    val isPlaying: Boolean,
+    val sourceKey: String
+)
+
 class IslandOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var islandView: LinearLayout? = null
@@ -33,7 +44,8 @@ class IslandOverlayService : Service() {
     private var islandBackground: GradientDrawable? = null
     private val handler = Handler(Looper.getMainLooper())
     private val spotify by lazy { SpotifyAuth(this) }
-    private var lastImageUrl: String? = null
+    private val prefs by lazy { getSharedPreferences("island_settings", MODE_PRIVATE) }
+    private var lastArtworkKey: String? = null
     @Volatile private var polling = false
 
     private val pollTask = object : Runnable {
@@ -41,20 +53,37 @@ class IslandOverlayService : Service() {
             if (!polling) return
             Thread {
                 try {
-                    val track = spotify.currentlyPlaying()
-                    val bitmap = if (track?.imageUrl != null && track.imageUrl != lastImageUrl) downloadCover(track.imageUrl) else null
-                    if (track?.imageUrl != null) lastImageUrl = track.imageUrl
+                    val localTrack = if (prefs.getBoolean("android_media_enabled", true)) readAndroidMedia() else null
+                    val track = localTrack ?: if (prefs.getBoolean("spotify_connect_enabled", false)) {
+                        spotify.currentlyPlaying()?.let {
+                            IslandTrack(it.title, null, it.imageUrl, it.isPlaying, "spotify:" + (it.imageUrl ?: it.title))
+                        }
+                    } else null
+
+                    val artworkKey = track?.sourceKey
+                    val bitmap = when {
+                        track == null -> null
+                        artworkKey == lastArtworkKey -> null
+                        track.bitmap != null -> track.bitmap
+                        track.imageUrl != null -> downloadCover(track.imageUrl)
+                        else -> null
+                    }
+                    if (track != null && artworkKey != lastArtworkKey) lastArtworkKey = artworkKey
+
                     handler.post {
                         if (track == null) {
                             titleView?.text = "Esperando música"
+                            titleView?.alpha = 0.7f
                         } else {
                             titleView?.text = track.title
-                            if (bitmap != null) applyCover(bitmap)
                             titleView?.alpha = if (track.isPlaying) 1f else 0.65f
+                            if (artworkKey != lastArtworkKey || bitmap != null) {
+                                if (bitmap != null) applyCover(bitmap)
+                            }
                         }
                     }
                 } catch (_: Exception) {
-                    handler.post { titleView?.text = "Spotify sin conexión" }
+                    handler.post { titleView?.text = "No se pudo leer la música" }
                 }
             }.start()
             handler.postDelayed(this, POLL_INTERVAL_MS)
@@ -75,6 +104,36 @@ class IslandOverlayService : Service() {
             handler.post(pollTask)
         }
         return START_STICKY
+    }
+
+    private fun readAndroidMedia(): IslandTrack? {
+        return try {
+            val manager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val listener = ComponentName(this, MediaNotificationListener::class.java)
+            val sessions = manager.getActiveSessions(listener)
+            val controller = sessions.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING }
+                ?: return null
+            val metadata = controller.metadata ?: return null
+            val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                ?: return null
+            val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            val state = controller.playbackState?.state
+            IslandTrack(
+                title = title,
+                bitmap = bitmap,
+                imageUrl = null,
+                isPlaying = state == android.media.session.PlaybackState.STATE_PLAYING,
+                sourceKey = "android:" + controller.packageName + ":" + title
+            )
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun showIsland() {
@@ -100,7 +159,7 @@ class IslandOverlayService : Service() {
         coverView = cover
         root.addView(cover, LinearLayout.LayoutParams(dp(30), dp(30)))
         val title = TextView(this).apply {
-            text = "Conectando Spotify…"
+            text = "Buscando música…"
             setTextColor(Color.WHITE)
             textSize = 12f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -164,7 +223,7 @@ class IslandOverlayService : Service() {
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("NowPlaying Island está activa")
-            .setContentText("Mostrando la reproducción de Spotify.")
+            .setContentText("Mostrando la reproducción multimedia.")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
