@@ -32,7 +32,7 @@ jobs:
       - name: Set build version
         shell: pwsh
         run: |
-          $env:APP_VERSION = "1.0.70"
+          $env:APP_VERSION = "1.0.71"
           "APP_VERSION=$env:APP_VERSION" >> $env:GITHUB_ENV
           npm --prefix overlay version "$env:APP_VERSION" --no-git-tag-version --allow-same-version
 
