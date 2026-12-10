@@ -1,6 +1,6 @@
 {
   "name": "nowplaying-overlay",
-  "version": "1.0.70",
+  "version": "1.0.71",
   "description": "Overlay de Now Playing para Spotify con actualizaciones automáticas",
   "author": "El pibe aranita",
   "main": "main.js",
