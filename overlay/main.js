@@ -382,51 +382,17 @@ function openXpCenter() {
   xpWin.on('closed', () => { xpWin = null; });
 }
 
-function openControlCenter(targetTab = 'home') {
-  // Los eventos de Electron pueden pasar un objeto como primer argumento.
-  if (typeof targetTab !== 'string') targetTab = 'home';
-  const restoreOverlayZOrder = () => {
-    if (win && !win.isDestroyed()) win.setAlwaysOnTop(true, 'screen-saver');
-  };
-  const navigate = () => {
-    if (hubWin && !hubWin.isDestroyed() && targetTab) {
-      hubWin.webContents.send('np:hub:navigate', targetTab);
-    }
-  };
-  if (hubWin && !hubWin.isDestroyed()) {
-    hubWin.setAlwaysOnTop(true, 'screen-saver');
-    hubWin.show();
-    hubWin.focus();
-    if (hubWin.webContents.isLoading()) hubWin.webContents.once('did-finish-load', navigate);
-    else navigate();
-    return;
-  }
-
-  // El reproductor flotante usa el nivel screen-saver. Si queda por encima
-  // del Centro de control, sus zonas transparentes pueden tragarse los clics
-  // en algunas configuraciones de Windows. Bajarlo mientras el hub está abierto
-  // garantiza que los controles reciban interacción real.
-  if (win && !win.isDestroyed()) win.setAlwaysOnTop(false);
-
+function openControlCenter() {
+  if (hubWin && !hubWin.isDestroyed()) { hubWin.show(); hubWin.focus(); return; }
   hubWin = new BrowserWindow({
     width: 1040, height: 760, minWidth: 760, minHeight: 600,
-    autoHideMenuBar: true, title: 'NowPlaying â€” Centro de control',
+    autoHideMenuBar: true, title: 'NowPlaying — Centro de control',
     icon: iconPath, backgroundColor: '#090b0f', show: false,
     webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   hubWin.loadFile(path.join(__dirname, 'control-center.html'));
-  hubWin.webContents.once('did-finish-load', navigate);
-  hubWin.once('ready-to-show', () => {
-    if (hubWin && !hubWin.isDestroyed()) {
-      hubWin.setAlwaysOnTop(true, 'screen-saver');
-      hubWin.show();
-      hubWin.focus();
-    }
-  });
-  hubWin.on('closed', () => {
-    hubWin = null;
-    restoreOverlayZOrder();
-  });
+  hubWin.once('ready-to-show', () => { if (hubWin && !hubWin.isDestroyed()) hubWin.show(); });
+  hubWin.on('closed', () => { hubWin = null; });
 }
 
 function openRgbTest() {
@@ -844,24 +810,12 @@ function configureAutoUpdater() {
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }));
   tray.setToolTip('NowPlaying');
-  const toggleOverlay = () => {
-    if (!win || win.isDestroyed()) return;
-    if (win.isVisible()) win.hide(); else win.showInactive();
-  };
-  tray.on('click', () => openControlCenter('home'));
-  tray.on('right-click', () => {
-    const menu = Menu.buildFromTemplate([
-      { label: 'Inicio', click: () => openControlCenter('home') },
-      { label: 'Opciones', click: openSettings },
-      { label: 'Personalización', click: () => openControlCenter('personal') },
-      { type: 'separator' },
-      { label: win && !win.isDestroyed() && win.isVisible() ? 'Ocultar reproductor' : 'Mostrar reproductor', click: toggleOverlay },
-      { type: 'separator' },
-      { label: 'Salir', click: () => app.quit() }
-    ]);
-    menu.popup({ tray });
-  });
-  tray.on('double-click', toggleOverlay);
+  const toggle = () => { if (win) { if (win.isVisible()) win.hide(); else win.showInactive(); } };
+  // Tanto el clic normal como el derecho llevan al Centro de control.
+  // El doble clic conserva el acceso rápido para mostrar/ocultar el overlay.
+  tray.on('click', openControlCenter);
+  tray.on('right-click', openControlCenter);
+  tray.on('double-click', toggle);
 }
 
 /* ---------- RecuperaciÃ³n RGB al reanudar Windows ---------- */
