@@ -383,6 +383,8 @@ function openXpCenter() {
 }
 
 function openControlCenter(targetTab = 'home') {
+  // Los eventos de Electron pueden pasar un objeto como primer argumento.
+  if (typeof targetTab !== 'string') targetTab = 'home';
   const restoreOverlayZOrder = () => {
     if (win && !win.isDestroyed()) win.setAlwaysOnTop(true, 'screen-saver');
   };
@@ -846,7 +848,7 @@ function buildTray() {
     if (!win || win.isDestroyed()) return;
     if (win.isVisible()) win.hide(); else win.showInactive();
   };
-  tray.on('click', openControlCenter);
+  tray.on('click', () => openControlCenter('home'));
   tray.on('right-click', () => {
     const menu = Menu.buildFromTemplate([
       { label: 'Inicio', click: () => openControlCenter('home') },
