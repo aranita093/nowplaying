@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/cover-palette-g203-uxtheme
+      - main
     paths:
       - 'nowplaying.html'
       - 'overlay/**'
@@ -31,7 +32,7 @@ jobs:
       - name: Set build version
         shell: pwsh
         run: |
-          $env:APP_VERSION = "1.0.69"
+          $env:APP_VERSION = "1.0.74"
           "APP_VERSION=$env:APP_VERSION" >> $env:GITHUB_ENV
           npm --prefix overlay version "$env:APP_VERSION" --no-git-tag-version
 
