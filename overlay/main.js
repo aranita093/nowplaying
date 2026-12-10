@@ -383,15 +383,29 @@ function openXpCenter() {
 }
 
 function openControlCenter(targetTab = 'home') {
+  const restoreOverlayZOrder = () => {
+    if (win && !win.isDestroyed()) win.setAlwaysOnTop(true, 'screen-saver');
+  };
   const navigate = () => {
-    if (hubWin && !hubWin.isDestroyed() && targetTab) hubWin.webContents.send('np:hub:navigate', targetTab);
+    if (hubWin && !hubWin.isDestroyed() && targetTab) {
+      hubWin.webContents.send('np:hub:navigate', targetTab);
+    }
   };
   if (hubWin && !hubWin.isDestroyed()) {
-    hubWin.show(); hubWin.focus();
+    hubWin.setAlwaysOnTop(true, 'screen-saver');
+    hubWin.show();
+    hubWin.focus();
     if (hubWin.webContents.isLoading()) hubWin.webContents.once('did-finish-load', navigate);
     else navigate();
     return;
   }
+
+  // El reproductor flotante usa el nivel screen-saver. Si queda por encima
+  // del Centro de control, sus zonas transparentes pueden tragarse los clics
+  // en algunas configuraciones de Windows. Bajarlo mientras el hub está abierto
+  // garantiza que los controles reciban interacción real.
+  if (win && !win.isDestroyed()) win.setAlwaysOnTop(false);
+
   hubWin = new BrowserWindow({
     width: 1040, height: 760, minWidth: 760, minHeight: 600,
     autoHideMenuBar: true, title: 'NowPlaying â€” Centro de control',
@@ -400,8 +414,17 @@ function openControlCenter(targetTab = 'home') {
   });
   hubWin.loadFile(path.join(__dirname, 'control-center.html'));
   hubWin.webContents.once('did-finish-load', navigate);
-  hubWin.once('ready-to-show', () => { if (hubWin && !hubWin.isDestroyed()) hubWin.show(); });
-  hubWin.on('closed', () => { hubWin = null; });
+  hubWin.once('ready-to-show', () => {
+    if (hubWin && !hubWin.isDestroyed()) {
+      hubWin.setAlwaysOnTop(true, 'screen-saver');
+      hubWin.show();
+      hubWin.focus();
+    }
+  });
+  hubWin.on('closed', () => {
+    hubWin = null;
+    restoreOverlayZOrder();
+  });
 }
 
 function openRgbTest() {
