@@ -262,6 +262,22 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .warn{background:#352716;color:#f4c27c;border:1px solid #5a4022;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none;line-height:1.45}
 @media (max-width:560px){.grid,.checks{grid-template-columns:1fr}.wrap{padding:28px 16px 60px}.panel{padding:19px}}
 @media (prefers-reduced-motion:reduce){.card,.pop,.mq.run>span,.info.tx-out-fade,.info.tx-in-fade,.info.tx-out-slide,.info.tx-in-slide,.info.tx-out-zoom,.info.tx-in-zoom{animation:none!important;transition:none!important}}
+/* ---------- Transición Liquid Glass: burbuja circular que revela el estado nuevo ---------- */
+@property --lg-r{syntax:'<length>';inherits:true;initial-value:-2px}
+.lg-wrap{position:absolute;inset:0;z-index:6;pointer-events:none;contain:paint;--lg-r:-2px;--lg-tint:255,255,255}
+.card.lg-busy .bar i{transition:none}
+.lg-old.card{position:absolute!important;inset:0!important;border-radius:0!important;width:auto!important;height:auto!important;max-width:none!important;margin:0!important;
+  transform:none!important;transition:none!important;animation:none!important;
+  -webkit-mask-image:radial-gradient(circle at 50% 50%,transparent calc(var(--lg-r) - .75px),#000 calc(var(--lg-r) + .25px));
+  mask-image:radial-gradient(circle at 50% 50%,transparent calc(var(--lg-r) - .75px),#000 calc(var(--lg-r) + .25px))}
+.lg-ring{position:absolute;inset:0;opacity:0;
+  background:
+    radial-gradient(circle at 50% 50%,rgba(var(--lg-tint),0) calc(var(--lg-r) - 1.4px),rgba(var(--lg-tint),.8) calc(var(--lg-r) - .5px),rgba(var(--lg-tint),.5) calc(var(--lg-r) + .3px),rgba(var(--lg-tint),0) calc(var(--lg-r) + 1.2px)),
+    radial-gradient(circle at 50% 50%,rgba(var(--lg-tint),0) calc(var(--lg-r) - 24px),rgba(var(--lg-tint),.07) calc(var(--lg-r) - 8px),rgba(var(--lg-tint),.2) calc(var(--lg-r) - 1px),rgba(var(--lg-tint),0) var(--lg-r)),
+    radial-gradient(circle at 50% 50%,rgba(0,0,0,0) calc(var(--lg-r) + .5px),rgba(0,0,0,.13) calc(var(--lg-r) + 2px),rgba(0,0,0,0) calc(var(--lg-r) + 15px));
+  -webkit-mask-image:conic-gradient(from 0deg at 50% 50%,rgba(0,0,0,.6) 0deg,rgba(0,0,0,.6) 100deg,rgba(0,0,0,.85) 135deg,rgba(0,0,0,.6) 170deg,rgba(0,0,0,.6) 270deg,#000 312deg,rgba(0,0,0,.6) 352deg,rgba(0,0,0,.6) 360deg);
+  mask-image:conic-gradient(from 0deg at 50% 50%,rgba(0,0,0,.6) 0deg,rgba(0,0,0,.6) 100deg,rgba(0,0,0,.85) 135deg,rgba(0,0,0,.6) 170deg,rgba(0,0,0,.6) 270deg,#000 312deg,rgba(0,0,0,.6) 352deg,rgba(0,0,0,.6) 360deg)}
+@media (prefers-reduced-motion:reduce){.lg-wrap{display:none}}
 </style>
 </head>
 <body>
@@ -329,7 +345,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
       <h3 style="font-size:15px;font-weight:600;margin:18px 0 4px">Calidad visual</h3>
       <p style="font-size:13px;color:#6e6e73;margin-bottom:10px">Más efectos se ven mejor pero gastan más CPU. En una PC básica dejá "Equilibrado"; en una más potente podés subirlo.</p>
       <div class="grid">
-        <label>Estilo de transición<select id="c-tx"><option value="wave">Ola · letras en secuencia</option><option value="classic">Clásica · entrada escalonada</option><option value="fade">Fundido · suave</option><option value="slide">Deslizamiento · lateral</option><option value="zoom">Zoom · profundidad</option></select></label>
+        <label>Estilo de transición<select id="c-tx"><option value="liquid">Liquid Glass · onda circular</option><option value="wave">Ola · letras en secuencia</option><option value="classic">Clásica · entrada escalonada</option><option value="fade">Fundido · suave</option><option value="slide">Deslizamiento · lateral</option><option value="zoom">Zoom · profundidad</option></select></label>
         <label>Preajuste<select id="c-preset"><option value="save">Ahorro (PC muy básica)</option><option value="bal">Equilibrado</option><option value="max">Máxima calidad (PC potente)</option><option value="custom">Personalizado</option></select></label>
       </div>
       <div class="checks">
@@ -408,13 +424,13 @@ button:disabled{opacity:.4;cursor:not-allowed}
   const q = new URLSearchParams(location.search);
 
   /* ---------- Configuración (por URL) ---------- */
-  const DEF = { explicit:1, theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1, auto:1, next:0, blur:0, smooth:0, trans:1, egg:1, tx:'wave', viz:0, vizMode:'smart', vizQuality:'auto', vizSensitivity:1 };
+  const DEF = { explicit:1, theme:'dark', layout:'card', cover:'square', accent:'', scale:1, progress:1, time:1, art:1, hide:0, logo:1, auto:1, next:0, blur:0, smooth:0, trans:1, egg:1, tx:'liquid', viz:0, vizMode:'smart', vizQuality:'auto', vizSensitivity:1 };
   const cfg = { ...DEF };
   const bool = k => { if (q.has(k)) cfg[k] = q.get(k) === '1' ? 1 : 0; };
   if (['dark','light','glass'].includes(q.get('theme'))) cfg.theme = q.get('theme');
   if (['card','compact','bar'].includes(q.get('layout'))) cfg.layout = q.get('layout');
   if (['square','round'].includes(q.get('cover'))) cfg.cover = q.get('cover');
-  if (['wave','classic','fade','slide','zoom'].includes(q.get('tx'))) cfg.tx = q.get('tx');
+  if (['liquid','wave','classic','fade','slide','zoom'].includes(q.get('tx'))) cfg.tx = q.get('tx');
   if (['smart','audio'].includes(q.get('vizMode'))) cfg.vizMode = q.get('vizMode');
   if (['auto','low','medium','high'].includes(q.get('vizQuality'))) cfg.vizQuality = q.get('vizQuality');
   const vs = parseFloat(q.get('vizSensitivity')); if (vs >= 0.5 && vs <= 2) cfg.vizSensitivity = vs;
@@ -433,7 +449,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     if (['dark','light','glass'].includes(params.get('theme'))) cfg.theme = params.get('theme');
     if (['card','compact','bar'].includes(params.get('layout'))) cfg.layout = params.get('layout');
     if (['square','round'].includes(params.get('cover'))) cfg.cover = params.get('cover');
-    if (['wave','classic','fade','slide','zoom'].includes(params.get('tx'))) cfg.tx = params.get('tx');
+    if (['liquid','wave','classic','fade','slide','zoom'].includes(params.get('tx'))) cfg.tx = params.get('tx');
     if (['smart','audio'].includes(params.get('vizMode'))) cfg.vizMode = params.get('vizMode');
     if (['auto','low','medium','high'].includes(params.get('vizQuality'))) cfg.vizQuality = params.get('vizQuality');
     const vs = parseFloat(params.get('vizSensitivity')); if (vs >= 0.5 && vs <= 2) cfg.vizSensitivity = vs;
@@ -1042,7 +1058,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     // Invalida el color anterior al cambiar de portada: nunca enviar el tono de la canción previa.
     rgbLastHex = null;
     rgbLastPaletteKey = null;
-    dominant(url).then(color => {
+    return dominant(url).then(color => {
       if (requestId !== autoRequestId || autoFor !== url || !cur || String(cur.id) !== String(trackId)) return;
       autoHsl = color;
       setAccent();
@@ -1062,31 +1078,35 @@ button:disabled{opacity:.4;cursor:not-allowed}
      Se ve igual que el blur en vivo, pero no obliga a recomponer la ventana transparente en cada cuadro. */
   let bakeFor = null;
   function bakeBg(url, theme) {
-    const bg = $('#card').querySelector('.bgart');
-    bakeFor = url;
-    if (!url) { bg.style.backgroundImage = 'none'; return; }
-    if (cfg.blur) { bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; return; }
-    const im = new Image();
-    im.crossOrigin = 'anonymous';
-    const fallback = () => { if (bakeFor !== url) return; bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; };
-    im.onerror = fallback;
-    im.onload = () => {
-      if (bakeFor !== url) return;
-      try {
-        const W = 120, H = 70, c = document.createElement('canvas');
-        c.width = W; c.height = H;
-        const x = c.getContext('2d');
-        const glass = theme === 'glass';
-        x.filter = 'blur(' + (glass ? 5.2 : 5.8) + 'px) saturate(' + (glass ? 2.3 : 1.8) + ')' + (glass ? ' brightness(1.08)' : '');
-        // recorte tipo "cover", con margen extra para que el borde no se aclare por el blur
-        const k = Math.max(W / im.width, H / im.height) * 1.25, w = im.width * k, h = im.height * k;
-        x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
-        const data = c.toDataURL('image/jpeg', 0.9);
-        bg.classList.remove('live');
-        bg.style.backgroundImage = 'url("' + data + '")';
-      } catch (e) { fallback(); }
-    };
-    im.src = url;
+    // Devuelve una promesa que se resuelve cuando el fondo nuevo ya está listo (la usa la transición Liquid Glass).
+    return new Promise(done => {
+      const bg = $('#card').querySelector('.bgart');
+      bakeFor = url;
+      if (!url) { bg.style.backgroundImage = 'none'; done(); return; }
+      if (cfg.blur) { bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; done(); return; }
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      const fallback = () => { if (bakeFor !== url) return done(); bg.classList.add('live'); bg.style.backgroundImage = 'url("' + url + '")'; done(); };
+      im.onerror = fallback;
+      im.onload = () => {
+        if (bakeFor !== url) return done();
+        try {
+          const W = 120, H = 70, c = document.createElement('canvas');
+          c.width = W; c.height = H;
+          const x = c.getContext('2d');
+          const glass = theme === 'glass';
+          x.filter = 'blur(' + (glass ? 5.2 : 5.8) + 'px) saturate(' + (glass ? 2.3 : 1.8) + ')' + (glass ? ' brightness(1.08)' : '');
+          // recorte tipo "cover", con margen extra para que el borde no se aclare por el blur
+          const k = Math.max(W / im.width, H / im.height) * 1.25, w = im.width * k, h = im.height * k;
+          x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+          const data = c.toDataURL('image/jpeg', 0.9);
+          bg.classList.remove('live');
+          bg.style.backgroundImage = 'url("' + data + '")';
+          done();
+        } catch (e) { fallback(); }
+      };
+      im.src = url;
+    });
   }
   const isIllit = a => /\billit\b|아이일릿/i.test(a || '');
   function burst() {
@@ -1136,9 +1156,10 @@ button:disabled{opacity:.4;cursor:not-allowed}
   function setArt(t) {
     const card = $('#card'), img = t.img ? 'url("' + t.img + '")' : 'none';
     card.querySelector('.cover').style.backgroundImage = img;
-    bakeBg(t.img, card.dataset.theme);
-    updateAuto(t.img, t.id);
+    const baked = bakeBg(t.img, card.dataset.theme);
+    const colored = updateAuto(t.img, t.id);
     eggCheck(t, false);
+    return Promise.all([baked, colored]);
   }
   function setText(t, wave) { fit($('#t'), t.title, wave); fit($('#a'), t.artist, wave); syncExplicit(t); }
   function syncExplicit(t) { const badge = $('#explicit'); if (badge) { const on = !!cfg.explicit && !!t && t.explicit === true; badge.classList.toggle('on', on); } }
@@ -1174,7 +1195,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
   window.__tr = (t) => changeTrack(t, true);
   function changeTrack(t, animate) {
     clearTimeout(swapTimer);
+    lgClear();
     const card = $('#card'), info = card.querySelector('.info'), cw = card.querySelector('.cw');
+    if (animate && cfg.trans && cfg.tx === 'liquid' && liquidChange(t)) return;
     if (!animate || !cfg.trans) { setArt(t); setText(t); return; }
     // la portada y el fondo viejos se desvanecen encima de los nuevos
     if (cfg.egg && cfg.trans && isIllit(t.artist)) setTimeout(burst, 120);
@@ -1206,6 +1229,88 @@ button:disabled{opacity:.4;cursor:not-allowed}
       fill.style.width = '0%'; lastW = '';
       info.classList.remove('out'); void info.offsetWidth; info.classList.add('anim');
     }, 100);
+  }
+
+  /* ---------- Transición Liquid Glass ----------
+     Se dispara solo desde changeTrack (cambio real de canción, nunca desde el polling).
+     1) se congela una copia del estado viejo encima del card;
+     2) el estado nuevo (portada, fondo, textos, acento) se aplica debajo, sin animaciones sueltas;
+     3) cuando la paleta, el fondo y la portada ya están listos, un círculo nace en el centro y borra la copia
+        vieja hacia los bordes. El aro de vidrio se dibuja con gradientes sobre la misma variable (--lg-r),
+        así que máscara y aro avanzan siempre juntos. Al terminar, la capa se elimina del DOM. */
+  const LG_MS = 820, LG_EASE = 'cubic-bezier(.4,0,.3,1)', LG_MAX_WAIT = 900;
+  const lgSupported = !!(window.CSS && CSS.registerProperty && CSS.supports && (CSS.supports('mask-image', 'radial-gradient(#000,#000)') || CSS.supports('-webkit-mask-image', 'radial-gradient(#000,#000)')));
+  let lgToken = 0, lgWrap = null, lgAnims = [], lgSafety = null;
+  function lgClear() {
+    lgToken++;
+    clearTimeout(lgSafety);
+    lgAnims.forEach(a => { try { a.cancel(); } catch (e) {} });
+    lgAnims = [];
+    if (lgWrap) { lgWrap.remove(); lgWrap = null; }
+    const card = document.getElementById('card');
+    if (card) card.classList.remove('lg-busy');
+  }
+  function coverReady(url) {
+    return new Promise(res => {
+      if (!url) return res();
+      const im = new Image();
+      im.onload = im.onerror = () => res();
+      im.src = url;
+    });
+  }
+  function liquidChange(t) {
+    const card = $('#card'), info = card.querySelector('.info');
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!lgSupported || reduce || document.hidden || !card.classList.contains('show') || typeof card.animate !== 'function') return false;
+    const token = lgToken;
+    // 1) copia congelada del estado viejo, encima del card
+    const wrap = document.createElement('div');
+    wrap.className = 'lg-wrap';
+    wrap.setAttribute('aria-hidden', 'true');
+    const old = card.cloneNode(true);
+    old.classList.add('lg-old');
+    old.classList.remove('lg-busy');
+    // la copia conserva el trazo interior fino del card, pero no la sombra exterior (esa sigue siendo la del card real)
+    const inset = getComputedStyle(card).boxShadow.split(/,(?![^(]*\))/).filter(x => /inset/.test(x)).join(',');
+    old.style.setProperty('box-shadow', inset || 'none', 'important');
+    // la marquesina y la portada giratoria quedan quietas en la posición que tenían, sin saltos
+    const live = [...card.querySelectorAll('.mq.run > span, .cover')], frozen = [...old.querySelectorAll('.mq.run > span, .cover')];
+    live.forEach((el, i) => {
+      const tr = getComputedStyle(el).transform;
+      if (frozen[i]) { frozen[i].style.animation = 'none'; if (tr && tr !== 'none') frozen[i].style.transform = tr; }
+    });
+    const ring = document.createElement('div');
+    ring.className = 'lg-ring';
+    wrap.append(old, ring);
+    card.appendChild(wrap);
+    card.classList.add('lg-busy');
+    lgWrap = wrap;
+    // 2) estado nuevo, aplicado de una vez debajo de la capa
+    info.classList.remove('anim', 'out', 'tx-out-fade', 'tx-in-fade', 'tx-out-slide', 'tx-in-slide', 'tx-out-zoom', 'tx-in-zoom');
+    info.querySelectorAll('.prog, .nx').forEach(el => el.classList.remove('win-blk', 'wout-blk'));
+    const artReady = setArt(t);
+    setText(t);
+    $('#fill').style.width = '0%'; lastW = '';
+    // 3) esperar a que el estado nuevo esté completo (con tope para no retrasar el cambio) y lanzar la onda
+    const waitMax = new Promise(r => setTimeout(r, LG_MAX_WAIT));
+    Promise.race([Promise.all([artReady, coverReady(t.img)]), waitMax]).then(() => {
+      if (token !== lgToken || lgWrap !== wrap) return;
+      lgRun(wrap, ring, token);
+      if (cfg.egg && isIllit(t.artist)) setTimeout(burst, 220);
+    });
+    // red de seguridad: pase lo que pase, la capa no puede quedarse
+    lgSafety = setTimeout(() => { if (token === lgToken) lgClear(); }, LG_MAX_WAIT + LG_MS + 600);
+    return true;
+  }
+  function lgRun(wrap, ring, token) {
+    const w = wrap.offsetWidth, h = wrap.offsetHeight;
+    const R = Math.ceil(Math.hypot(w / 2, h / 2)) + 16;   // el aro termina fuera del card
+    const c = autoHsl ? [autoHsl.r, autoHsl.g, autoHsl.b] : [255, 255, 255];
+    wrap.style.setProperty('--lg-tint', c.map(v => Math.round(255 * .78 + v * .22)).join(','));
+    const a1 = wrap.animate([{ '--lg-r': '0px' }, { '--lg-r': R + 'px' }], { duration: LG_MS, easing: LG_EASE, fill: 'forwards' });
+    const a2 = ring.animate([{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .5 }, { opacity: 0, offset: .7 }, { opacity: 0 }], { duration: LG_MS, easing: 'linear', fill: 'forwards' });
+    lgAnims = [a1, a2];
+    a1.finished.then(() => { if (token === lgToken) lgClear(); }).catch(() => {});
   }
 
   /* ---------- Próxima canción ---------- */
