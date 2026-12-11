@@ -7,9 +7,13 @@ on:
       - diagnostic/lamp-array-v3
       - diagnostic/lamp-array-v4
       - feature/cover-palette-g203
+      - main
     paths:
       - 'overlay/**'
       - '.github/workflows/build-lamparray-msix.yml'
+
+permissions:
+  contents: write
 
 concurrency:
   group: lamparray-msix-${{ github.ref }}
@@ -76,3 +80,14 @@ jobs:
             NowPlaying-Persistent-Signing.cer
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish signed LampArray package
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lamp-array-build-${{ github.run_number }}
+          name: NowPlaying LampArray signed build #${{ github.run_number }}
+          files: |
+            overlay/dist/NowPlayingOverlay-LampArray-1.0.1.appx
+            NowPlaying-Persistent-Signing.cer
+          generate_release_notes: false
+          make_latest: false
