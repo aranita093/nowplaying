@@ -20,6 +20,7 @@ const gotLock = app.requestSingleInstanceLock();
 let cfg = {};
 let win = null, linkWin = null, settingsWin = null, rgbTestWin = null, updaterWin = null, xpWin = null, hubWin = null, tray = null, dragTimer = null;
 let lastSize = { w: 480, h: 240 };
+let fullscreenRestoreBounds = null;
 let lastRgbHex = null;
 let lastRgbPalette = null;
 let lastRgbPaletteRequestId = 0;
@@ -331,7 +332,7 @@ function createOverlay() {
   win = new BrowserWindow({
     x: pos.x, y: pos.y, width: lastSize.w, height: lastSize.h,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
-    resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    resizable: false, maximizable: false, minimizable: false, fullscreenable: true,
     alwaysOnTop: true, skipTaskbar: true, show: false, icon: iconPath,
     webPreferences: {
       preload: preloadPath, contextIsolation: true, nodeIntegration: false,
@@ -356,7 +357,22 @@ function createOverlay() {
       setTimeout(() => { if (win && !win.isDestroyed()) win.loadURL(overlayUrl()); }, 5000);
     }
   });
-  win.on('closed', () => { win = null; });
+  win.on('enter-full-screen', () => {
+    if (!win || win.isDestroyed()) return;
+    win.setAlwaysOnTop(false);
+    win.setIgnoreMouseEvents(false);
+    win.webContents.send('np:fullscreen-state', true);
+  });
+  win.on('leave-full-screen', () => {
+    if (!win || win.isDestroyed()) return;
+    const restore = fullscreenRestoreBounds;
+    fullscreenRestoreBounds = null;
+    if (restore) win.setBounds(restore);
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.webContents.send('np:fullscreen-state', false);
+  });
+  win.on('closed', () => { win = null; fullscreenRestoreBounds = null; });
 
   win.loadURL(overlayUrl());
   win.showInactive();
@@ -428,17 +444,28 @@ ipcMain.on('np:size', (e, w, h) => {
   w = clamp(Math.round(+w) || 480, 200, 1800);
   h = clamp(Math.round(+h) || 240, 80, 900);
   lastSize = { w, h };
-  const b = win.getBounds();
-  win.setBounds({ x: b.x, y: b.y, width: w, height: h });
+  if (!win.isFullScreen()) {
+    const b = win.getBounds();
+    win.setBounds({ x: b.x, y: b.y, width: w, height: h });
+  }
+});
+
+ipcMain.on('np:fullscreen', (e, enabled) => {
+  if (!fromOverlay(e)) return;
+  const next = !!enabled;
+  if (next === win.isFullScreen()) return;
+  if (next) fullscreenRestoreBounds = win.getBounds();
+  win.setFullScreen(next);
 });
 
 ipcMain.on('np:ignore', (e, ignore) => {
   if (!fromOverlay(e)) return;
+  if (win.isFullScreen()) { win.setIgnoreMouseEvents(false); return; }
   win.setIgnoreMouseEvents(cfg.locked ? true : !!ignore, { forward: true });
 });
 
 ipcMain.on('np:dragstart', e => {
-  if (!fromOverlay(e) || cfg.locked) return;
+  if (!fromOverlay(e) || cfg.locked || win.isFullScreen()) return;
   const c = screen.getCursorScreenPoint();
   const b = win.getBounds();
   const dx = c.x - b.x, dy = c.y - b.y;
