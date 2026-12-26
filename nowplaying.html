@@ -193,6 +193,22 @@ body{padding:20px;overflow:hidden}
 body.app{padding:48px;user-select:none;-webkit-user-select:none;cursor:default}
 body.app #stage{zoom:1;transform:scale(var(--s));transform-origin:0 0}
 body.app .ctl{display:flex;justify-content:center;gap:8px;margin-top:12px;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
+body.app.fullscreen{padding:0!important;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#202638 0%,#0b0e15 58%,#06070b 100%)!important}
+body.app.fullscreen #stage{display:flex;flex-direction:column;align-items:stretch;gap:18px;width:min(92vw,1100px);max-width:92vw;zoom:1!important;transform:none!important;margin:0}
+body.app.fullscreen #card{width:100%!important;min-height:clamp(180px,32vh,360px);padding:clamp(20px,3.2vw,42px)!important;gap:clamp(16px,3vw,38px)!important;border-radius:34px!important}
+body.app.fullscreen #card .cw{flex:none}
+body.app.fullscreen #card .cover{width:clamp(112px,19vw,230px)!important;height:clamp(112px,19vw,230px)!important;border-radius:24px!important}
+body.app.fullscreen #card .info{display:flex!important;flex:1;flex-direction:column;justify-content:center;min-width:0}
+body.app.fullscreen #card .title-line{width:100%;margin-right:0!important}
+body.app.fullscreen #card .t{font-size:clamp(24px,3.3vw,46px)!important}
+body.app.fullscreen #card .a{font-size:clamp(16px,1.8vw,24px)!important}
+body.app.fullscreen #card .prog{width:100%;margin-top:clamp(14px,2vw,24px)!important}
+body.app.fullscreen #card .bar{height:6px}
+body.app.fullscreen #card .times{font-size:13px}
+body.app.fullscreen #viz-wrap{width:100%!important;height:clamp(54px,10vh,100px)!important;margin-top:0}
+body.app.fullscreen .ctl{display:flex!important;justify-content:center;opacity:1!important;transform:none!important;pointer-events:auto!important;margin-top:8px}
+body.app.fullscreen .ctl button{width:54px;height:48px}
+body.app.fullscreen #b-fullscreen{background:#1ed760;color:#07130b}
 body.app #stage:hover .ctl{opacity:1;transform:none;pointer-events:auto}
 .ctl button{width:46px;height:38px;border:0;border-radius:19px;display:grid;place-items:center;cursor:pointer;color:var(--cf);background:var(--cbg);
   box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 0 0 .5px var(--cstroke);transition:transform .15s ease,box-shadow .2s}
@@ -404,6 +420,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     <button id="b-play" title="Pausar / reproducir" aria-label="Pausar o reproducir"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <button id="b-next" title="Siguiente" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7L4 19z"/></svg></button>
     <button id="b-viz-audio" title="Iniciar captura de audio real" aria-label="Iniciar captura de audio real" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 9h2v6H3zM7 5h2v14H7zM11 8h2v8h-2zM15 3h2v18h-2zM19 7h2v10h-2z"/></svg></button>
+    <button id="b-fullscreen" title="Pantalla completa" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg></button>
   </div>
 </div>
 
@@ -1639,6 +1656,25 @@ button:disabled{opacity:.4;cursor:not-allowed}
     $('#b-play').onclick = () => control('toggle');
     $('#b-next').onclick = () => control('next');
     $('#b-viz-audio').onclick = () => vizAudioActive ? stopAudioCapture() : startAudioCapture();
+    const fullscreenButton = $('#b-fullscreen');
+    const applyFullscreenState = enabled => {
+      document.body.classList.toggle('fullscreen', !!enabled);
+      fullscreenButton.title = enabled ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa';
+      fullscreenButton.setAttribute('aria-label', fullscreenButton.title);
+      if (!enabled) requestAnimationFrame(() => {
+        const r = $('#stage').getBoundingClientRect();
+        api.setSize(Math.ceil(r.width + 96), Math.ceil(r.height + 96));
+      });
+    };
+    fullscreenButton.onclick = () => api.toggleFullscreen(true);
+    api.onFullscreen(applyFullscreenState);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && document.body.classList.contains('fullscreen')) {
+        e.preventDefault(); api.toggleFullscreen(false);
+      } else if (e.key === 'F11') {
+        e.preventDefault(); api.toggleFullscreen(!document.body.classList.contains('fullscreen'));
+      }
+    });
     updateVizButton();
     // arrastrar la ventana desde la tarjeta
     $('#card').addEventListener('mousedown', e => {
@@ -1657,11 +1693,17 @@ button:disabled{opacity:.4;cursor:not-allowed}
     // la ventana se ajusta al tamaño de la tarjeta
     let lw = 0, lh = 0;
     const fitWin = () => {
+      if (document.body.classList.contains('fullscreen')) return;
       const r = $('#stage').getBoundingClientRect();
-      const w = Math.ceil(r.right + 48), h = Math.ceil(r.bottom + 48);
+      // getBoundingClientRect ya incluye transform:scale(--s). Sumamos el padding
+      // de 48 px de cada lado para que la ventana nunca recorte el widget.
+      const w = Math.ceil(r.width + 96), h = Math.ceil(r.height + 96);
       if (w !== lw || h !== lh) { lw = w; lh = h; api.setSize(w, h); }
     };
     new ResizeObserver(fitWin).observe($('#stage'));
+    // ResizeObserver no detecta cambios de transform:scale(). El tamaño se
+    // recalcula también cuando applyCfg actualiza --s en el elemento raíz.
+    new MutationObserver(fitWin).observe(document.documentElement, { attributes:true, attributeFilter:['style'] });
     fitWin();
   }
 
