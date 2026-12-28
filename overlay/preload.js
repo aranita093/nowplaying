@@ -2,6 +2,10 @@
 
 contextBridge.exposeInMainWorld('nowplayingApp', {
   setSize: (w, h) => ipcRenderer.send('np:size', w, h),
+  toggleFullscreen: enabled => ipcRenderer.send('np:fullscreen', !!enabled),
+  onFullscreen: callback => {
+    if (typeof callback === 'function') ipcRenderer.on('np:fullscreen-state', (_event, enabled) => callback(!!enabled));
+  },
   setIgnore: b => ipcRenderer.send('np:ignore', !!b),
   dragStart: () => ipcRenderer.send('np:dragstart'),
   dragEnd: () => ipcRenderer.send('np:dragend'),
