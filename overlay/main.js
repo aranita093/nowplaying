@@ -378,6 +378,14 @@ function createOverlay() {
   win.showInactive();
 }
 
+function toggleOverlayFullscreen() {
+  if (!win || win.isDestroyed()) return false;
+  const next = !win.isFullScreen();
+  if (next) fullscreenRestoreBounds = win.getBounds();
+  win.setFullScreen(next);
+  return next;
+}
+
 function openLink() {
   if (linkWin && !linkWin.isDestroyed()) { linkWin.focus(); return; }
   linkWin = new BrowserWindow({
@@ -669,6 +677,7 @@ ipcMain.handle('np:hub:action', async (e, action, value) => {
       cfg.windowsAccentEnabled = true; save();
       if (cfg.windowsAccentLast) await applyWindowsAccent(cfg.windowsAccentLast);
       return { ok:true, enabled:true };
+    case 'fullscreen': return { ok: true, fullscreen: toggleOverlayFullscreen() };
     case 'settings': openSettings(); return { ok: true };
     case 'xp': openXpCenter(); return { ok: true };
     case 'rgb': openRgbTest(); return { ok: true };
@@ -924,6 +933,7 @@ if (!gotLock) {
     configureSystemAudioCapture();
     configureAutoUpdater();
     buildTray();
+    globalShortcut.register('CommandOrControl+Shift+F', toggleOverlayFullscreen);
     // Reintenta tambiÃ©n al desbloquear la sesiÃ³n: algunos equipos reanudan
     // USB/Dynamic Lighting unos instantes despuÃ©s del evento resume.
     powerMonitor.on('resume', scheduleRgbRecovery);
